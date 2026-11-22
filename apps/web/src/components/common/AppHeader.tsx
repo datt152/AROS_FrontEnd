@@ -6,9 +6,11 @@ export function AppHeader() {
   return (
     <header className="sticky top-0 z-20 border-b border-white/60 bg-white/70 backdrop-blur-xl">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Link to={ROUTES.home} className="flex items-center gap-2.5">
-          <img src="/logo.png" alt="Logo AROS" className="h-8 w-8 shrink-0 object-contain" />
-          <img src="/aros.png" alt="AROS" className="h-5 w-auto object-contain" />
+        <Link
+          to={ROUTES.home}
+          className="text-sm font-semibold tracking-tight text-slate-900 transition hover:text-blue-600"
+        >
+          AROS
         </Link>
 
         <nav className="flex items-center gap-2 sm:gap-3">

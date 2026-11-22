@@ -4,8 +4,8 @@ import { Button } from '../../../components/ui/Button'
 import { ErrorState } from '../../../components/ui/ErrorState'
 import { Spinner } from '../../../components/ui/Spinner'
 import { getApiErrorMessage } from '@aros/shared/api/apiError'
-import { DashboardAgendaPanel } from '../components/DashboardAgendaPanel'
 import { DashboardCalendar } from '../components/DashboardCalendar'
+import { DashboardDayDetailPanel } from '../components/DashboardDayDetailPanel'
 import { DashboardStatCards } from '../components/DashboardStatCards'
 import { useTeacherDashboard } from '../hooks/useTeacherDashboard'
 import {
@@ -17,6 +17,7 @@ import {
 export function TeacherDashboardPage() {
   const [anchor, setAnchor] = useState(() => new Date())
   const todayKey = useMemo(() => toDateKey(new Date()), [])
+  const [selectedKey, setSelectedKey] = useState(todayKey)
 
   const range = useMemo(() => getDashboardRangeForAnchor(anchor), [anchor])
   const dashboardQuery = useTeacherDashboard(range)
@@ -33,7 +34,7 @@ export function TeacherDashboardPage() {
           <p className="text-xs font-medium uppercase tracking-wider text-blue-600">Giáo viên</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">Bảng điều khiển</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Tổng quan lớp học, kỳ thi và việc cần xử lý.
+            Tổng quan lớp học, kỳ thi và lịch theo ngày.
           </p>
         </div>
 
@@ -59,15 +60,19 @@ export function TeacherDashboardPage() {
             <DashboardCalendar
               events={dashboardQuery.data.calendarEvents}
               todayKey={todayKey}
+              selectedKey={selectedKey}
+              onSelectedKeyChange={setSelectedKey}
               anchor={anchor}
               onAnchorChange={setAnchor}
               isFetching={dashboardQuery.isFetching && !dashboardQuery.isLoading}
             />
           </div>
           <div className="xl:col-span-4">
-            <DashboardAgendaPanel
-              todos={dashboardQuery.data.todos}
-              activities={dashboardQuery.data.activities}
+            <DashboardDayDetailPanel
+              selectedKey={selectedKey}
+              events={dashboardQuery.data.calendarEvents}
+              footerTitle="Hoạt động gần đây"
+              footerItems={dashboardQuery.data.activities}
             />
           </div>
         </div>

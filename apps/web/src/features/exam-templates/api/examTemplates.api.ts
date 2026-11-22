@@ -1,5 +1,6 @@
 import { apiClient } from '../../../lib/axios'
 import type {
+  ExamTemplateGeneratePayload,
   ExamTemplateItem,
   ExamTemplatePayload,
   ExamTemplatePreviewPayload,
@@ -16,6 +17,8 @@ type ExamTemplateDto = {
   teacherEmail?: string
   questionIds?: Array<number | string>
   totalQuestions?: number
+  isOmr?: boolean
+  maxOptions?: number
   createdAt?: string
   isActive?: boolean
 }
@@ -46,6 +49,8 @@ export type ExamTemplatesPageResult = {
 
 export type GetExamTemplatesParams = {
   subjectId?: number
+  /** undefined = tất cả; true = chỉ OMR; false = chỉ Online */
+  isOmr?: boolean
   page?: number
   size?: number
 }
@@ -131,10 +136,25 @@ function normalizePreview(data: unknown): ExamTemplatePreviewResult {
   }
 }
 
+function readIsOmr(value: unknown): boolean {
+  return value === true || value === 1 || value === '1' || value === 'true' || value === 'TRUE'
+}
+
+function unwrapTemplateDto(data: unknown): ExamTemplateDto {
+  if (!data || typeof data !== 'object') return {}
+  const record = data as ExamTemplateDto & { data?: ExamTemplateDto }
+  if (record.data && typeof record.data === 'object' && !Array.isArray(record.data)) {
+    return record.data
+  }
+  return record
+}
+
 function normalizeTemplate(dto: ExamTemplateDto): ExamTemplateItem | null {
   if (dto.id === undefined || !dto.title || dto.subjectId === undefined) return null
 
   const questionIds = toQuestionIds(dto.questionIds)
+  const maxOptions =
+    typeof dto.maxOptions === 'number' && Number.isFinite(dto.maxOptions) ? dto.maxOptions : 4
 
   return {
     id: dto.id,
@@ -144,6 +164,8 @@ function normalizeTemplate(dto: ExamTemplateDto): ExamTemplateItem | null {
     teacherEmail: dto.teacherEmail,
     questionIds,
     totalQuestions: dto.totalQuestions ?? questionIds.length,
+    isOmr: readIsOmr(dto.isOmr),
+    maxOptions,
     createdAt: dto.createdAt ?? new Date().toISOString(),
     isActive: dto.isActive ?? true,
   }
@@ -206,6 +228,7 @@ export async function getExamTemplates(
       page: params.page ?? 0,
       size: params.size ?? 20,
       ...(params.subjectId !== undefined ? { subjectId: params.subjectId } : {}),
+      ...(params.isOmr !== undefined ? { isOmr: params.isOmr } : {}),
     },
   })
 
@@ -224,31 +247,42 @@ export async function getExamTemplates(
 }
 
 export async function getExamTemplate(id: number) {
-  const response = await apiClient.get<ExamTemplateDto>(`/v1/exam-templates/${id}`)
-  const template = normalizeTemplate(response.data)
+  const response = await apiClient.get<unknown>(`/v1/exam-templates/${id}`)
+  const template = normalizeTemplate(unwrapTemplateDto(response.data))
   if (!template) throw new Error('Không tìm thấy template')
   return template
 }
 
 export async function createExamTemplate(payload: ExamTemplatePayload) {
-  const response = await apiClient.post<ExamTemplateDto>('/v1/exam-templates', {
+  const isByTopic = payload.selectionMode === 'BY_TOPIC'
+  const response = await apiClient.post<unknown>('/v1/exam-templates', {
     title: payload.title,
     subjectId: payload.subjectId,
-    questionIds: payload.questionIds ?? [],
+    isOmr: Boolean(payload.isOmr),
+    selectionMode: isByTopic ? 'BY_TOPIC' : 'MANUAL',
+    ...(isByTopic
+      ? { topicSelections: payload.topicSelections ?? [] }
+      : { questionIds: payload.questionIds ?? [] }),
   })
-  const template = normalizeTemplate(response.data)
-  if (template) return template
+  const template = normalizeTemplate(unwrapTemplateDto(response.data))
+  if (template) {
+    // Một số BE create chưa echo isOmr — giữ flag FE đã gửi
+    return { ...template, isOmr: Boolean(payload.isOmr) || template.isOmr }
+  }
   throw new Error('Tạo template thất bại')
 }
 
 export async function updateExamTemplate(id: number, payload: ExamTemplatePayload) {
-  const response = await apiClient.put<ExamTemplateDto>(`/v1/exam-templates/${id}`, {
+  const response = await apiClient.put<unknown>(`/v1/exam-templates/${id}`, {
     title: payload.title,
     subjectId: payload.subjectId,
     questionIds: payload.questionIds ?? [],
+    isOmr: Boolean(payload.isOmr),
   })
-  const template = normalizeTemplate(response.data)
-  if (template) return template
+  const template = normalizeTemplate(unwrapTemplateDto(response.data))
+  if (template) {
+    return { ...template, isOmr: Boolean(payload.isOmr) || template.isOmr }
+  }
   throw new Error('Cập nhật template thất bại')
 }
 
@@ -260,8 +294,28 @@ export async function previewExamTemplate(
     subjectId: payload.subjectId,
     selectionMode: payload.selectionMode,
     topicSelections: payload.topicSelections,
+    ...(payload.isOmr !== undefined ? { isOmr: payload.isOmr } : {}),
   })
   return normalizePreview(response.data)
+}
+
+/** Random tạo đề mẫu (OMR/Online) — `POST /v1/exam-templates/generate` */
+export async function generateExamTemplate(payload: ExamTemplateGeneratePayload) {
+  const response = await apiClient.post<unknown>('/v1/exam-templates/generate', {
+    title: payload.title,
+    subjectId: payload.subjectId,
+    topicId: payload.topicId ?? null,
+    totalQuestions: payload.totalQuestions,
+    isOmr: Boolean(payload.isOmr),
+    ...(payload.pointsPerQuestion !== undefined
+      ? { pointsPerQuestion: payload.pointsPerQuestion }
+      : {}),
+  })
+  const template = normalizeTemplate(unwrapTemplateDto(response.data))
+  if (template) {
+    return { ...template, isOmr: Boolean(payload.isOmr) || template.isOmr }
+  }
+  throw new Error('Tạo đề mẫu thất bại')
 }
 
 export async function deleteExamTemplate(id: number) {

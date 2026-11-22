@@ -10,10 +10,7 @@ export function AppFooter() {
     <footer className="border-t border-slate-200/80 bg-white/80 text-slate-600">
       <div className="mx-auto grid w-full max-w-6xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
         <div>
-          <div className="flex items-center gap-2.5">
-          <img src="/logo.png" alt="Logo AROS" className="h-8 w-8 shrink-0 object-contain" />
-          <img src="/aros.png" alt="AROS" className="h-5   w-auto object-contain" />
-          </div>
+          <p className="text-sm font-semibold tracking-tight text-slate-900">AROS</p>
           <p className="mt-3 max-w-sm text-sm leading-relaxed text-slate-500">
             Không gian làm việc tập trung cho sinh viên và giáo viên — bài thi, luyện tập và tiến độ ở một nơi.
           </p>
@@ -43,12 +40,6 @@ export function AppFooter() {
                 Đăng ký
               </Link>
             </li>
-          </ul>
-        </div>
-
-        <div>
-          <p className="text-sm font-semibold text-slate-900">Pháp lý</p>
-          <ul className="mt-3 space-y-2 text-sm">
             <li>
               <Link to={ROUTES.privacy} className="transition hover:text-blue-600">
                 Chính sách bảo mật
@@ -58,6 +49,22 @@ export function AppFooter() {
               <Link to={ROUTES.terms} className="transition hover:text-blue-600">
                 Điều khoản dịch vụ
               </Link>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <p className="text-sm font-semibold text-slate-900">Nhóm thực hiện</p>
+          <ul className="mt-3 space-y-2 text-sm text-slate-600">
+            <li>
+              <span className="font-medium text-slate-800">Trần Thành Đạt</span>
+              <span className="text-slate-400"> — </span>
+              <span className="tabular-nums text-slate-500">22682831</span>
+            </li>
+            <li>
+              <span className="font-medium text-slate-800">Hà Thế Kiệt</span>
+              <span className="text-slate-400"> — </span>
+              <span className="tabular-nums text-slate-500">22673791</span>
             </li>
           </ul>
         </div>

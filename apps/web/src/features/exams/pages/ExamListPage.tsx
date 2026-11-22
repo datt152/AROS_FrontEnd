@@ -1,10 +1,11 @@
-import { Plus, X } from 'lucide-react'
+import { Plus, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { Button } from '../../../components/ui/Button'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { ErrorState } from '../../../components/ui/ErrorState'
+import { Input } from '../../../components/ui/Input'
 import { Spinner } from '../../../components/ui/Spinner'
 import {
   Table,
@@ -116,6 +117,7 @@ export function ExamListPage({ examMode }: ExamListPageProps) {
   const pageTitle = isOnline ? 'Kỳ thi online' : 'Đề thi OMR'
 
   const [searchParams, setSearchParams] = useSearchParams()
+  const [searchQuery, setSearchQuery] = useState('')
   const [subjectFilter, setSubjectFilter] = useState<number | ''>('')
   const [statusFilter, setStatusFilter] = useState<ExamStatus | ''>('')
   const [page, setPage] = useState(0)
@@ -231,15 +233,17 @@ export function ExamListPage({ examMode }: ExamListPageProps) {
   const exams = examsQuery.data?.items ?? []
 
   const filteredExams = useMemo(() => {
+    const keyword = searchQuery.trim().toLowerCase()
     return sortByNewest(
       exams.filter((exam) => {
         if (exam.examMode !== examMode) return false
         if (subjectFilter && exam.subjectId !== subjectFilter) return false
         if (isOnline && statusFilter && exam.status !== statusFilter) return false
+        if (keyword && !exam.title.toLowerCase().includes(keyword)) return false
         return true
       }),
     )
-  }, [exams, examMode, subjectFilter, statusFilter, isOnline])
+  }, [exams, examMode, searchQuery, subjectFilter, statusFilter, isOnline])
 
   const totalElements = filteredExams.length
   const totalPages = Math.max(1, Math.ceil(filteredExams.length / PAGE_SIZE))
@@ -334,7 +338,7 @@ export function ExamListPage({ examMode }: ExamListPageProps) {
     'h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100'
 
   const hasExtraFilters =
-    subjectFilter !== '' || (isOnline && statusFilter !== '')
+    searchQuery.trim() !== '' || subjectFilter !== '' || (isOnline && statusFilter !== '')
 
   function openCreate() {
     setFormError(null)
@@ -537,39 +541,53 @@ export function ExamListPage({ examMode }: ExamListPageProps) {
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 lg:flex-row lg:items-center">
-        <select
-          value={subjectFilter}
-          onChange={(event) => {
-            setSubjectFilter(event.target.value === '' ? '' : Number(event.target.value))
-            setPage(0)
-          }}
-          className={`${selectClassName} w-full lg:w-52`}
-        >
-          <option value="">Tất cả môn học</option>
-          {subjectOptions.map((subject) => (
-            <option key={subject.id} value={subject.id}>
-              {subject.subjectName}
-            </option>
-          ))}
-        </select>
-        {isOnline ? (
-          <select
-            value={statusFilter}
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            value={searchQuery}
+            placeholder="Tìm kiếm theo tên đề thi..."
+            className="pl-9"
             onChange={(event) => {
-              setStatusFilter(event.target.value as ExamStatus | '')
+              setSearchQuery(event.target.value)
               setPage(0)
             }}
-            className={`${selectClassName} w-full lg:w-44`}
+          />
+        </div>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <select
+            value={subjectFilter}
+            onChange={(event) => {
+              setSubjectFilter(event.target.value === '' ? '' : Number(event.target.value))
+              setPage(0)
+            }}
+            className={`${selectClassName} w-full lg:w-52`}
           >
-            <option value="">Tất cả trạng thái</option>
-            <option value="DRAFT">Nháp</option>
-            <option value="UPCOMING">Sắp diễn ra</option>
-            <option value="ONGOING">Đang mở</option>
-            <option value="COMPLETED">Hoàn thành</option>
-            <option value="CLOSED">Đã đóng</option>
+            <option value="">Tất cả môn học</option>
+            {subjectOptions.map((subject) => (
+              <option key={subject.id} value={subject.id}>
+                {subject.subjectName}
+              </option>
+            ))}
           </select>
-        ) : null}
+          {isOnline ? (
+            <select
+              value={statusFilter}
+              onChange={(event) => {
+                setStatusFilter(event.target.value as ExamStatus | '')
+                setPage(0)
+              }}
+              className={`${selectClassName} w-full lg:w-44`}
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="DRAFT">Nháp</option>
+              <option value="UPCOMING">Sắp diễn ra</option>
+              <option value="ONGOING">Đang mở</option>
+              <option value="COMPLETED">Hoàn thành</option>
+              <option value="CLOSED">Đã đóng</option>
+            </select>
+          ) : null}
+        </div>
       </div>
 
       {examsQuery.isLoading ? <Spinner label="Đang tải đề thi..." /> : null}
@@ -600,6 +618,7 @@ export function ExamListPage({ examMode }: ExamListPageProps) {
               <Button
                 variant="secondary"
                 onClick={() => {
+                  setSearchQuery('')
                   setSubjectFilter('')
                   setStatusFilter('')
                   setPage(0)

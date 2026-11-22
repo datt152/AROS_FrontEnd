@@ -1,40 +1,34 @@
-import axios from 'axios'
+import { DEFAULT_ERROR_MESSAGE } from './errorCatalog'
+import { resolveApiError, type ResolvedApiError } from './resolveApiError'
 
-export function getApiErrorMessage(error: unknown, fallback = 'Đã xảy ra lỗi. Vui lòng thử lại.') {
-  if (axios.isAxiosError(error)) {
-    const data = error.response?.data as
-      | {
-          message?: string
-          error?: string
-          title?: string
-          errors?: Record<string, string | string[]> | Array<{ defaultMessage?: string; field?: string; message?: string }>
-        }
-      | string
-      | undefined
+export type { ResolvedApiError }
+export {
+  DEFAULT_ERROR_MESSAGE,
+  ERROR_CODE_MESSAGES,
+  HTTP_STATUS_MESSAGES,
+  MESSAGE_PATTERNS,
+  lookupErrorCodeMessage,
+  lookupHttpStatusMessage,
+  lookupMessagePattern,
+} from './errorCatalog'
+export { isTechnicalErrorMessage, sanitizeErrorMessage } from './sanitizeErrorMessage'
+export { resolveApiError } from './resolveApiError'
 
-    if (typeof data === 'string' && data.trim()) return data
-    if (data && typeof data === 'object') {
-      if (typeof data.message === 'string' && data.message.trim()) return data.message
-      if (typeof data.error === 'string' && data.error.trim()) return data.error
-      const detail = (data as { detail?: string }).detail
-      if (typeof detail === 'string' && detail.trim()) return detail
-      if (typeof data.title === 'string' && data.title.trim() && data.title !== 'Bad Request') {
-        // Một số BE trả message validate trong field `title`
-        return data.title
-      }
-      if (data.errors && typeof data.errors === 'object' && !Array.isArray(data.errors)) {
-        const first = Object.values(data.errors)[0]
-        if (typeof first === 'string' && first.trim()) return first
-        if (Array.isArray(first) && typeof first[0] === 'string' && first[0].trim()) return first[0]
-      }
-      if (Array.isArray(data.errors)) {
-        const first = data.errors[0]
-        const msg = first?.defaultMessage ?? first?.message
-        if (typeof msg === 'string' && msg.trim()) return msg
-      }
-    }
-  }
+/**
+ * Thông báo lỗi an toàn cho UI (tiếng Việt, không lộ id / stack).
+ * Mọi feature nên gọi hàm này thay vì hiện raw message từ BE.
+ */
+export function getApiErrorMessage(
+  error: unknown,
+  fallback: string = DEFAULT_ERROR_MESSAGE,
+): string {
+  return resolveApiError(error, fallback).message
+}
 
-  if (error instanceof Error && error.message) return error.message
-  return fallback
+/** Chi tiết đã chuẩn hóa — dùng khi cần code/status kèm message. */
+export function getApiErrorDetails(
+  error: unknown,
+  fallback: string = DEFAULT_ERROR_MESSAGE,
+): ResolvedApiError {
+  return resolveApiError(error, fallback)
 }

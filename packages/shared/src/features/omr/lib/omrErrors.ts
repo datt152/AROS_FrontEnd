@@ -1,5 +1,12 @@
 import axios from 'axios'
 
+import {
+  getApiErrorMessage,
+  isTechnicalErrorMessage,
+  lookupErrorCodeMessage,
+  sanitizeErrorMessage,
+} from '../../../api/apiError'
+
 /** Contract lỗi OMR từ Backend / Engine — ưu tiên error_code, không parse message raw. */
 export type OmrApiErrorBody = {
   success?: boolean
@@ -134,13 +141,20 @@ export function resolveOmrError(
   const message =
     typeof body?.message === 'string' && body.message.trim() ? body.message.trim() : undefined
 
+  const catalogDescription = lookupErrorCodeMessage(code)
   const title = mapped?.title ?? 'Không tải được phiếu'
-  let description = mapped?.description ?? hint ?? message ?? 'Đã xảy ra lỗi. Vui lòng thử lại.'
+  let description =
+    mapped?.description ?? catalogDescription ?? 'Đã xảy ra lỗi. Vui lòng thử lại.'
 
-  if (!mapped && hint) {
-    description = hint
-  } else if (!mapped && message) {
-    description = message
+  if (!mapped && !catalogDescription) {
+    const raw = hint ?? message
+    if (raw) {
+      const cleaned = sanitizeErrorMessage(raw)
+      description =
+        cleaned && !isTechnicalErrorMessage(cleaned)
+          ? cleaned
+          : 'Đã xảy ra lỗi. Vui lòng thử lại.'
+    }
   }
 
   if (code === 'OMR_RET_MARKERS_NOT_FOUND') {
@@ -167,20 +181,8 @@ export function parseOmrApiError(error: unknown, fileName?: string): ResolvedOmr
     return resolveOmrError(body, { fileName })
   }
 
-  // Không có error_code — fallback message axios / Error
-  let fallbackMessage = 'Đã xảy ra lỗi. Vui lòng thử lại.'
-  if (axios.isAxiosError(error)) {
-    const data = error.response?.data as { message?: string; error?: string } | string | undefined
-    if (typeof data === 'string' && data.trim()) fallbackMessage = data.trim()
-    else if (data && typeof data === 'object') {
-      if (typeof data.message === 'string' && data.message.trim()) fallbackMessage = data.message.trim()
-      else if (typeof data.error === 'string' && data.error.trim()) fallbackMessage = data.error.trim()
-    } else if (error.message) {
-      fallbackMessage = error.message
-    }
-  } else if (error instanceof Error && error.message) {
-    fallbackMessage = error.message
-  }
+  // Không có error_code — dùng resolver lỗi chung (VI, đã sanitize)
+  const fallbackMessage = getApiErrorMessage(error, 'Đã xảy ra lỗi. Vui lòng thử lại.')
 
   return {
     code: 'OMR_UNKNOWN',

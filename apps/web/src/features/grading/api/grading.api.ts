@@ -60,7 +60,7 @@ type SubmissionDetailDto = {
   details?: SubmissionDetailItemDto[]
 }
 
-const GRADING_STATUSES: GradingStudentStatus[] = ['NOT_STARTED', 'IN_PROGRESS', 'EXPIRED', 'SUBMITTED']
+const GRADING_STATUSES: GradingStudentStatus[] = ['NOT_STARTED', 'IN_PROGRESS', 'SUBMITTED']
 
 function unwrapObject<T extends object>(data: unknown): T | null {
   if (!data || typeof data !== 'object') return null
@@ -72,8 +72,12 @@ function unwrapObject<T extends object>(data: unknown): T | null {
 }
 
 function normalizeStatus(value: string | undefined): GradingStudentStatus {
-  const upper = (value ?? '').toUpperCase() as GradingStudentStatus
-  return GRADING_STATUSES.includes(upper) ? upper : 'NOT_STARTED'
+  const upper = (value ?? '').toUpperCase()
+  // BE vẫn có thể trả EXPIRED — gộp vào Chưa làm (không còn trạng thái Hết giờ trên UI chấm điểm)
+  if (upper === 'EXPIRED') return 'NOT_STARTED'
+  return GRADING_STATUSES.includes(upper as GradingStudentStatus)
+    ? (upper as GradingStudentStatus)
+    : 'NOT_STARTED'
 }
 
 function normalizeStudent(dto: GradingStudentDto): GradingStudentRow | null {

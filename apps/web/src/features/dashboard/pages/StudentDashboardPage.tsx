@@ -5,8 +5,8 @@ import { ErrorState } from '../../../components/ui/ErrorState'
 import { Spinner } from '../../../components/ui/Spinner'
 import { getApiErrorMessage } from '@aros/shared/api/apiError'
 import { DashboardCalendar } from '../components/DashboardCalendar'
+import { DashboardDayDetailPanel } from '../components/DashboardDayDetailPanel'
 import { DashboardStatCards } from '../components/DashboardStatCards'
-import { StudentAgendaPanel } from '../components/StudentAgendaPanel'
 import { useStudentDashboard } from '../hooks/useStudentDashboard'
 import {
   resolveStudentCalendarEventPath,
@@ -21,6 +21,7 @@ import { mapStudentStatsToCards } from '@aros/shared/features/dashboard/types/st
 export function StudentDashboardPage() {
   const [anchor, setAnchor] = useState(() => new Date())
   const todayKey = useMemo(() => toDateKey(new Date()), [])
+  const [selectedKey, setSelectedKey] = useState(todayKey)
 
   const range = useMemo(() => getDashboardRangeForAnchor(anchor), [anchor])
   const dashboardQuery = useStudentDashboard(range)
@@ -39,7 +40,7 @@ export function StudentDashboardPage() {
             Bảng điều khiển
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Việc cần làm hôm nay, lịch thi và kết quả gần đây.
+            Lịch thi theo ngày và kết quả gần đây.
           </p>
         </div>
 
@@ -65,17 +66,22 @@ export function StudentDashboardPage() {
             <DashboardCalendar
               events={dashboardQuery.data.calendarEvents}
               todayKey={todayKey}
+              selectedKey={selectedKey}
+              onSelectedKeyChange={setSelectedKey}
               anchor={anchor}
               onAnchorChange={setAnchor}
               isFetching={dashboardQuery.isFetching && !dashboardQuery.isLoading}
-              resolveEventPath={resolveStudentCalendarEventPath}
-              resolveEventState={resolveStudentCalendarEventState}
             />
           </div>
           <div className="xl:col-span-4">
-            <StudentAgendaPanel
-              actions={dashboardQuery.data.actions}
-              recentResults={dashboardQuery.data.recentResults}
+            <DashboardDayDetailPanel
+              selectedKey={selectedKey}
+              events={dashboardQuery.data.calendarEvents}
+              resolveEventPath={resolveStudentCalendarEventPath}
+              resolveEventState={resolveStudentCalendarEventState}
+              footerTitle="Kết quả gần đây"
+              footerItems={dashboardQuery.data.recentResults}
+              footerDotClassName="text-emerald-500"
             />
           </div>
         </div>

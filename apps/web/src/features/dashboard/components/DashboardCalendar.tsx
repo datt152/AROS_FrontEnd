@@ -1,14 +1,10 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useMemo } from 'react'
 
 import { Button } from '../../../components/ui/Button'
-import { DASHBOARD_KIND_DOT, DASHBOARD_PHASE_CLASS } from './dashboardStyles'
-import { resolveCalendarEventPath } from '../lib/dashboardLinks'
+import { DASHBOARD_KIND_DOT } from './dashboardStyles'
 import type { DashboardCalendarEvent } from '@aros/shared/features/dashboard/types/dashboard.types'
 import {
-  DASHBOARD_KIND_LABEL,
-  DASHBOARD_PHASE_LABEL,
   addDays,
   formatMonthLabel,
   startOfMonth,
@@ -19,12 +15,11 @@ import {
 type DashboardCalendarProps = {
   events: DashboardCalendarEvent[]
   todayKey: string
+  selectedKey: string
+  onSelectedKeyChange: (key: string) => void
   anchor: Date
   onAnchorChange: (next: Date) => void
   isFetching?: boolean
-  /** Override deep-link (teacher vs student). */
-  resolveEventPath?: (event: DashboardCalendarEvent) => string
-  resolveEventState?: (event: DashboardCalendarEvent) => unknown
 }
 
 const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
@@ -32,14 +27,12 @@ const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 export function DashboardCalendar({
   events,
   todayKey,
+  selectedKey,
+  onSelectedKeyChange,
   anchor,
   onAnchorChange,
   isFetching = false,
-  resolveEventPath = resolveCalendarEventPath,
-  resolveEventState,
 }: DashboardCalendarProps) {
-  const [selectedKey, setSelectedKey] = useState(todayKey)
-
   const eventsByDate = useMemo(() => {
     const map = new Map<string, DashboardCalendarEvent[]>()
     for (const event of events) {
@@ -56,8 +49,6 @@ export function DashboardCalendar({
     return Array.from({ length: 42 }, (_, index) => addDays(gridStart, index))
   }, [anchor])
 
-  const selectedEvents = eventsByDate.get(selectedKey) ?? []
-
   function shift(amount: number) {
     const next = new Date(anchor)
     next.setMonth(next.getMonth() + amount)
@@ -66,7 +57,7 @@ export function DashboardCalendar({
 
   function goToday() {
     onAnchorChange(new Date())
-    setSelectedKey(todayKey)
+    onSelectedKeyChange(todayKey)
   }
 
   return (
@@ -140,7 +131,7 @@ export function DashboardCalendar({
               <button
                 key={key}
                 type="button"
-                onClick={() => setSelectedKey(key)}
+                onClick={() => onSelectedKeyChange(key)}
                 className={`min-h-14 rounded-lg border p-1 text-left transition ${
                   isSelected
                     ? 'border-blue-400 bg-blue-50 ring-2 ring-blue-100'
@@ -167,39 +158,6 @@ export function DashboardCalendar({
             )
           })}
         </div>
-      </div>
-
-      <div className="mt-3 flex max-h-36 min-h-[16rem] shrink-0 flex-col border-t border-slate-100 pt-3">
-        <p className="shrink-0 text-xs font-semibold text-slate-700">
-          Chi tiết ngày {selectedKey.split('-').reverse().join('/')}
-        </p>
-        {selectedEvents.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">Không có kỳ thi trong ngày này.</p>
-        ) : (
-          <ul className="mt-2 min-h-0 flex-1 space-y-2 overflow-y-auto">
-            {selectedEvents.map((event) => (
-              <li key={event.id}>
-                <Link
-                  to={resolveEventPath(event)}
-                  state={resolveEventState?.(event)}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2.5 transition hover:border-blue-200 hover:bg-blue-50/40"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900">{event.title}</p>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {DASHBOARD_KIND_LABEL[event.kind]} · {event.subjectName}
-                    </p>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${DASHBOARD_PHASE_CLASS[event.phase]}`}
-                  >
-                    {DASHBOARD_PHASE_LABEL[event.phase]}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
       </div>
     </section>
   )

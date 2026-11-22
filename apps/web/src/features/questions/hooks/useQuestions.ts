@@ -1,7 +1,13 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { STALE_TIME } from '../../../lib/queryStaleTime'
-import { createQuestion, deleteQuestion, getQuestions, updateQuestion } from '../api/questions.api'
+import {
+  createQuestion,
+  deleteQuestion,
+  getQuestions,
+  importQuestions,
+  updateQuestion,
+} from '../api/questions.api'
 import type { GetQuestionsParams } from '../api/questions.api'
 import type { QuestionPayload } from '../types/question.types'
 
@@ -72,6 +78,19 @@ export function useDeleteQuestion() {
 
   return useMutation({
     mutationFn: (id: number) => deleteQuestion(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: questionKeys.all })
+      void queryClient.invalidateQueries({ queryKey: ['topics'] })
+    },
+  })
+}
+
+export function useImportQuestions() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ file, topicId }: { file: File; topicId: number }) =>
+      importQuestions(file, topicId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: questionKeys.all })
       void queryClient.invalidateQueries({ queryKey: ['topics'] })

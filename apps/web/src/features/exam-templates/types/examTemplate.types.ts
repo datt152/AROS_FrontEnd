@@ -7,6 +7,10 @@ export type ExamTemplateItem = {
   subjectName?: string
   questionIds: number[]
   totalQuestions: number
+  /** true = đề OMR, false = Online */
+  isOmr: boolean
+  /** Số đáp án tối đa trên câu (thường 4 hoặc 6) */
+  maxOptions: number
   createdAt: string
   isActive: boolean
   teacherEmail?: string
@@ -31,6 +35,8 @@ export type ExamTemplatePayload = {
   questionIds?: number[]
   selectionMode?: ExamTemplateSelectionMode
   topicSelections?: ExamTemplateTopicSelection[]
+  /** Đánh dấu đề mẫu dùng cho OMR (lọc câu phù hợp khi random) */
+  isOmr?: boolean
 }
 
 /** Body `POST /v1/exam-templates/preview` — BE reuse DTO create, cần `title` + `selectionMode`. */
@@ -39,6 +45,18 @@ export type ExamTemplatePreviewPayload = {
   subjectId: number
   selectionMode: ExamTemplateSelectionMode
   topicSelections: ExamTemplateTopicSelection[]
+  isOmr?: boolean
+}
+
+/** Body `POST /v1/exam-templates/generate` */
+export type ExamTemplateGeneratePayload = {
+  title: string
+  subjectId: number
+  /** null/undefined = tất cả topic của môn */
+  topicId?: number | null
+  totalQuestions: number
+  isOmr: boolean
+  pointsPerQuestion?: number
 }
 
 export type ExamTemplatePreviewQuestion = {
@@ -62,6 +80,8 @@ export type ExamTemplateFormValues = {
   selectionMode: ExamTemplateSelectionMode
   /** Số câu muốn lấy theo từng topicId (chuỗi '' khi ô trống) */
   topicCounts: Record<number, number | ''>
+  /** Tạo đề mẫu cho OMR — chỉ lấy câu SINGLE ≤ 4 đáp án khi random */
+  isOmr: boolean
 }
 
 export type ExamTemplateFormErrors = {
@@ -89,6 +109,8 @@ export type TemplateQuestionOption = {
   subjectId: number
   topicId?: number | null
   difficulty?: string
+  /** Số phương án — dùng lọc câu phù hợp OMR */
+  optionCount?: number
 }
 
 export function formatTemplateDate(iso?: string | null) {

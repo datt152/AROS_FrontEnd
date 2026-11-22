@@ -1,4 +1,4 @@
-import { BookmarkPlus, FileCode2, FileScan, Play, Printer, Users, X } from 'lucide-react'
+import { BookmarkPlus, Download, FileCode2, FileScan, Play, Users, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -94,15 +94,15 @@ export function ExamDetailPanel({
           variant="secondary"
           className="w-full"
           disabled={!canPrint}
-          title={canPrint ? undefined : 'Cần sinh mã đề trước khi in'}
+          title={canPrint ? undefined : 'Cần sinh mã đề trước khi tải PDF'}
           onClick={() => setShowPrintDialog(true)}
         >
-          <Printer className="h-4 w-4" strokeWidth={1.75} />
-          In đề
+          <Download className="h-4 w-4" strokeWidth={1.75} />
+          Tải đề PDF
         </Button>
 
         {!canPrint ? (
-          <p className="text-center text-xs text-slate-500">Sinh mã đề trước để in PDF.</p>
+          <p className="text-center text-xs text-slate-500">Sinh mã đề trước để tải PDF.</p>
         ) : null}
 
         <Link

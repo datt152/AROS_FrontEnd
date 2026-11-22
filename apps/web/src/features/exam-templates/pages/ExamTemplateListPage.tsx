@@ -43,6 +43,7 @@ export function ExamTemplateListPage() {
   const deleteTemplate = useDeleteExamTemplate()
 
   const [subjectFilter, setSubjectFilter] = useState<number | ''>('')
+  const [omrFilter, setOmrFilter] = useState<'all' | 'omr' | 'online'>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [page, setPage] = useState(0)
 
@@ -58,6 +59,7 @@ export function ExamTemplateListPage() {
   // BE chưa sort theo ngày tạo → lấy cả lô, sort mới nhất rồi phân trang ở client.
   const templatesQuery = useExamTemplates({
     subjectId: subjectFilter === '' ? undefined : subjectFilter,
+    isOmr: omrFilter === 'all' ? undefined : omrFilter === 'omr',
     page: 0,
     size: FETCH_SIZE,
   })
@@ -90,6 +92,7 @@ export function ExamTemplateListPage() {
         subjectId: item.subjectId,
         topicId: item.topicId ?? null,
         difficulty: item.difficulty ?? undefined,
+        optionCount: item.options?.length ?? 0,
       })),
     [questionsQuery.data?.items],
   )
@@ -151,25 +154,75 @@ export function ExamTemplateListPage() {
 
   async function handleSubmit(values: ExamTemplateFormValues) {
     setFormError(null)
+    const isOmr = Boolean(values.isOmr)
     const payload = {
       title: values.title.trim(),
       subjectId: Number(values.subjectId),
       questionIds: values.questionIds,
+      isOmr,
     }
 
     try {
       if (modalMode === 'create') {
-        await createTemplate.mutateAsync(payload)
-        setToast(
-          values.selectionMode === 'BY_TOPIC'
-            ? `Đã tạo template (${values.questionIds.length} câu theo chủ đề)`
-            : 'Đã tạo template',
-        )
+        let created
+        if (values.selectionMode === 'BY_TOPIC') {
+          const topicEntries = Object.entries(values.topicCounts)
+            .map(([topicId, count]) => ({
+              topicId: Number(topicId),
+              count: typeof count === 'number' ? count : 0,
+            }))
+            .filter((entry) => entry.topicId > 0 && entry.count > 0)
+          const totalQuestions = topicEntries.reduce((sum, entry) => sum + entry.count, 0)
+          if (totalQuestions < 1) {
+            setFormError('Nhập số câu cho ít nhất một chủ đề')
+            return
+          }
+          // Trần theo ngân hàng đã load (OMR thì chỉ đếm câu SINGLE ≤ 4 đáp án)
+          const bankSize = questionOptions.filter((question) => {
+            if (question.subjectId !== payload.subjectId) return false
+            if (!isOmr) return true
+            if (question.type !== 'SINGLE_CHOICE') return false
+            const optionCount = question.optionCount ?? 0
+            return optionCount > 0 && optionCount <= 4
+          }).length
+          if (bankSize > 0 && totalQuestions > bankSize) {
+            setFormError(
+              isOmr
+                ? `Môn chỉ có ${bankSize} câu phù hợp OMR, không thể random ${totalQuestions} câu`
+                : `Môn chỉ có ${bankSize} câu trong ngân hàng, không thể random ${totalQuestions} câu`,
+            )
+            return
+          }
+          const topicSelections = topicEntries.map((entry) => ({
+            topicId: entry.topicId,
+            count: entry.count,
+          }))
+          const createPayload = {
+            title: payload.title,
+            subjectId: payload.subjectId,
+            selectionMode: 'BY_TOPIC' as const,
+            topicSelections,
+            isOmr,
+          }
+          // Random đúng từng topic qua create BY_TOPIC (pickQuestionsByTopic), không cộng dồn sang /generate
+          created = await createTemplate.mutateAsync(createPayload)
+          setToast(
+            `Đã tạo template ${isOmr ? 'OMR' : 'Online'} (${created.totalQuestions || created.questionIds.length} câu)`,
+          )
+        } else {
+          created = await createTemplate.mutateAsync(payload)
+          setToast(isOmr ? 'Đã tạo template OMR' : 'Đã tạo template')
+        }
+        // 3A: mở panel chi tiết template vừa tạo
+        setFormError(null)
+        setEditingId(created.id)
+        setFormSubjectId(created.subjectId)
+        setModalMode('edit')
       } else if (editingId) {
         await updateTemplate.mutateAsync({ id: editingId, payload })
         setToast('Đã lưu template')
+        closeModal()
       }
-      closeModal()
     } catch (error) {
       setFormError(getApiErrorMessage(error, 'Không thể lưu template'))
     }
@@ -234,6 +287,18 @@ export function ExamTemplateListPage() {
               {subject.subjectName}
             </option>
           ))}
+        </select>
+        <select
+          value={omrFilter}
+          onChange={(event) => {
+            setOmrFilter(event.target.value as 'all' | 'omr' | 'online')
+            setPage(0)
+          }}
+          className={`${selectClassName} w-full lg:w-44`}
+        >
+          <option value="all">Tất cả hình thức</option>
+          <option value="omr">Chỉ OMR</option>
+          <option value="online">Chỉ Online</option>
         </select>
       </div>
 

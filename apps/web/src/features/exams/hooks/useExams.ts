@@ -241,12 +241,17 @@ export function useDownloadExamVersionPdf() {
       if (codes.length === 0) throw new Error('Vui lòng chọn mã đề')
 
       const prefix = (fileNamePrefix ?? `de-${examId}`).replace(/[\\/:*?"<>|]+/g, '_')
-      for (const versionCode of codes) {
+      for (let index = 0; index < codes.length; index += 1) {
+        const versionCode = codes[index]!
         await downloadExamVersionPdfOrThrow(
           examId,
           versionCode,
           `${prefix}-ma-${versionCode}.pdf`,
         )
+        // Tránh trình duyệt chặn nhiều lần tải liên tiếp
+        if (index < codes.length - 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 350))
+        }
       }
       return codes
     },

@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, FolderOpen, Plus, Search, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, FileSpreadsheet, FolderOpen, Plus, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { Button } from '../../../components/ui/Button'
@@ -20,6 +20,7 @@ import {
 import { getApiErrorMessage } from '@aros/shared/api/apiError'
 import { useSubjects } from '../../subjects/hooks/useSubjects'
 import { QuestionForm } from '../components/QuestionForm'
+import { QuestionImportDialog } from '../components/QuestionImportDialog'
 import { QuestionItem, QuestionTableRow } from '../components/QuestionItem'
 import { TopicForm } from '../components/TopicForm'
 import { TopicItem } from '../components/TopicItem'
@@ -97,6 +98,7 @@ export function QuestionListPage() {
   const [hidingTopic, setHidingTopic] = useState<TopicItemType | null>(null)
   const [topicFormError, setTopicFormError] = useState<string | null>(null)
   const [includeInactiveTopics, setIncludeInactiveTopics] = useState(false)
+  const [showImportDialog, setShowImportDialog] = useState(false)
 
   const subjects = subjectsQuery.data?.items ?? []
   const subjectIds = subjects.map((subject) => subject.id)
@@ -484,10 +486,20 @@ export function QuestionListPage() {
               <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
               Về danh sách chủ đề
             </Button>
-            <Button onClick={openCreateQuestion} className="w-full sm:w-auto">
-              <Plus className="h-4 w-4" strokeWidth={2} />
-              Thêm câu hỏi
-            </Button>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <Button
+                variant="secondary"
+                className="w-full sm:w-auto"
+                onClick={() => setShowImportDialog(true)}
+              >
+                <FileSpreadsheet className="h-4 w-4" strokeWidth={1.75} />
+                Import Excel
+              </Button>
+              <Button onClick={openCreateQuestion} className="w-full sm:w-auto">
+                <Plus className="h-4 w-4" strokeWidth={2} />
+                Thêm câu hỏi
+              </Button>
+            </div>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -833,6 +845,18 @@ export function QuestionListPage() {
             </div>
           </div>
         </div>
+      ) : null}
+
+      {showImportDialog && selectedTopic ? (
+        <QuestionImportDialog
+          topics={(topicsQuery.data?.items ?? []).filter((topic) => topic.isActive !== false)}
+          initialTopicId={selectedTopic.id}
+          onClose={() => setShowImportDialog(false)}
+          onImported={() => {
+            void questionsQuery.refetch()
+            void topicsQuery.refetch()
+          }}
+        />
       ) : null}
     </section>
   )

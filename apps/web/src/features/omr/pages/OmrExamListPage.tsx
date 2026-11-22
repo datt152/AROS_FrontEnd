@@ -1,10 +1,11 @@
-import { ArrowRight, FileScan, Layers } from 'lucide-react'
-import { useMemo } from 'react'
+import { ArrowRight, FileScan, Layers, Search } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Button } from '../../../components/ui/Button'
 import { EmptyState } from '../../../components/ui/EmptyState'
 import { ErrorState } from '../../../components/ui/ErrorState'
+import { Input } from '../../../components/ui/Input'
 import { Spinner } from '../../../components/ui/Spinner'
 import { getApiErrorMessage } from '@aros/shared/api/apiError'
 import { sortByNewest } from '@aros/shared/utils/sortByNewest'
@@ -16,6 +17,7 @@ import type { OmrExamCard } from '@aros/shared/features/omr/types/omr.types'
 const FETCH_SIZE = 100
 
 export function OmrExamListPage() {
+  const [searchQuery, setSearchQuery] = useState('')
   const examsQuery = useExams({ page: 0, size: FETCH_SIZE, purpose: 'EXAM' })
   const omrExams = useMemo(
     () => sortByNewest((examsQuery.data?.items ?? []).filter((exam) => exam.examMode === 'OMR_PAPER')),
@@ -37,6 +39,18 @@ export function OmrExamListPage() {
     [omrExams, versionQueries],
   )
 
+  const filteredCards = useMemo(() => {
+    const keyword = searchQuery.trim().toLowerCase()
+    if (!keyword) return cards
+    return cards.filter(
+      (exam) =>
+        exam.title.toLowerCase().includes(keyword) ||
+        exam.subjectName.toLowerCase().includes(keyword),
+    )
+  }, [cards, searchQuery])
+
+  const hasSearch = searchQuery.trim() !== ''
+
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -48,6 +62,18 @@ export function OmrExamListPage() {
         </div>
         <OmrAnswerSheetDownloadLink className="w-full shrink-0 sm:w-auto" />
       </header>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            value={searchQuery}
+            placeholder="Tìm kiếm theo tên đề thi..."
+            className="pl-9"
+            onChange={(event) => setSearchQuery(event.target.value)}
+          />
+        </div>
+      </div>
 
       {examsQuery.isLoading ? (
         <div className="flex justify-center py-16">
@@ -76,9 +102,21 @@ export function OmrExamListPage() {
             </Link>
           }
         />
+      ) : filteredCards.length === 0 ? (
+        <EmptyState
+          title="Không có đề phù hợp"
+          description="Thử đổi từ khóa tìm kiếm."
+          action={
+            hasSearch ? (
+              <Button variant="secondary" onClick={() => setSearchQuery('')}>
+                Xóa tìm kiếm
+              </Button>
+            ) : null
+          }
+        />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {cards.map((exam) => {
+          {filteredCards.map((exam) => {
             const ready = exam.versionCodes.length > 0 && exam.classroomCount > 0
             return (
               <li

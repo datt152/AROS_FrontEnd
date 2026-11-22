@@ -148,10 +148,7 @@ export function AppSidebar({
       ) : (
         <aside className="hidden h-svh w-64 shrink-0 border-r border-slate-200 bg-white/90 backdrop-blur-xl lg:flex lg:flex-col">
           <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4">
-            <div className="flex min-w-0 items-center gap-2">
-              <img src="/logo.png" alt="Logo AROS" className="h-8 w-8 shrink-0 object-contain" />
-              <img src="/aros.png" alt="AROS" className="h-5   w-auto object-contain" />
-            </div>
+            <p className="truncate text-sm font-semibold tracking-tight text-slate-900">AROS</p>
             <button
               type="button"
               onClick={onToggleDesktop}
@@ -177,10 +174,7 @@ export function AppSidebar({
         }`}
       >
         <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
-          <div className="flex min-w-0 items-center gap-2">
-            <img src="/logo.png" alt="Logo AROS" className="h-8 w-8 shrink-0 object-contain" />
-            <img src="/aros.png" alt="AROS" className="h-5 w-auto object-contain" />
-          </div>
+          <p className="truncate text-sm font-semibold tracking-tight text-slate-900">AROS</p>
           <button
             type="button"
             onClick={onCloseMobile}

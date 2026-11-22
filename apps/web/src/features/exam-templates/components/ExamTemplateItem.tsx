@@ -14,6 +14,18 @@ type ExamTemplateItemProps = {
 const iconBtn =
   'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border p-0 transition disabled:cursor-not-allowed disabled:opacity-50'
 
+function ModeBadge({ isOmr }: { isOmr: boolean }) {
+  return isOmr ? (
+    <span className="inline-flex rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200">
+      OMR
+    </span>
+  ) : (
+    <span className="inline-flex rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 ring-1 ring-blue-200">
+      Online
+    </span>
+  )
+}
+
 function TemplateTableActions({ template, onEdit, onDelete }: ExamTemplateItemProps) {
   return (
     <div className="flex items-center justify-center gap-1.5">
@@ -66,7 +78,10 @@ export function ExamTemplateCard({ template, onEdit, onDelete }: ExamTemplateIte
   return (
     <article className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="min-w-0">
-        <p className="font-semibold text-slate-900">{template.title}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="font-semibold text-slate-900">{template.title}</p>
+          <ModeBadge isOmr={template.isOmr} />
+        </div>
         <p className="mt-0.5 text-sm text-slate-500">
           {template.subjectName ?? `Môn #${template.subjectId}`}
         </p>
@@ -84,7 +99,10 @@ export function ExamTemplateTableRow({ template, onEdit, onDelete }: ExamTemplat
   return (
     <TableRow>
       <TableCell>
-        <p className="font-medium text-slate-900">{template.title}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="font-medium text-slate-900">{template.title}</p>
+          <ModeBadge isOmr={template.isOmr} />
+        </div>
         <p className="mt-0.5 text-xs text-slate-500">
           {template.subjectName ?? `Môn #${template.subjectId}`}
         </p>

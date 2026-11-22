@@ -1,4 +1,4 @@
-import { Printer, X } from 'lucide-react'
+import { Download, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { Button } from '../../../components/ui/Button'
@@ -46,7 +46,7 @@ export function ExamPrintVersionsDialog({
 
   async function handlePrint() {
     if (selectedCodes.length === 0) {
-      setError('Chọn ít nhất một mã đề để in')
+      setError('Chọn ít nhất một mã đề để tải')
       return
     }
     setError(null)
@@ -68,8 +68,8 @@ export function ExamPrintVersionsDialog({
       <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-blue-600">In đề OMR</p>
-            <h3 className="mt-1 text-lg font-semibold text-slate-900">Chọn mã đề cần in</h3>
+            <p className="text-xs font-medium uppercase tracking-wider text-blue-600">Tải đề OMR</p>
+            <h3 className="mt-1 text-lg font-semibold text-slate-900">Chọn mã đề cần tải</h3>
             <p className="mt-1 text-sm text-slate-500">
               Đã chọn {selectedCount}/{versionCodes.length} mã
             </p>
@@ -155,12 +155,12 @@ export function ExamPrintVersionsDialog({
             disabled={downloadPdf.isPending || selectedCount === 0}
             onClick={() => void handlePrint()}
           >
-            <Printer className="h-4 w-4" strokeWidth={1.75} />
+            <Download className="h-4 w-4" strokeWidth={1.75} />
             {downloadPdf.isPending
               ? 'Đang tải...'
               : selectedCount > 1
-                ? `In ${selectedCount} mã`
-                : 'In PDF'}
+                ? `Tải ${selectedCount} mã`
+                : 'Tải PDF'}
           </Button>
         </div>
       </div>

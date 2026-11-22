@@ -53,7 +53,8 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 }
 
 export const apiClient = axios.create({
-  timeout: 15_000,
+  // Render free plan ngủ khi không có traffic; lần đầu có thể mất 30–60s để thức.
+  timeout: 60_000,
   headers: {
     'Content-Type': 'application/json',
   },

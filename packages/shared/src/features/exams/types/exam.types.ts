@@ -492,37 +492,7 @@ export function getOpenExamBlockReason(exam: ExamItem) {
   return null
 }
 
-/** Map lỗi take/submit từ message tiếng Việt backend (thường HTTP 500, chưa có errorCode). */
-export function mapExamTakeError(messageOrCode: string) {
-  const text = messageOrCode.trim()
-  const byCode: Record<string, string> = {
-    DRAFT: 'Đề thi còn ở trạng thái nháp.',
-    CLOSED: 'Đề thi đã đóng.',
-    COMPLETED: 'Đề thi đã hoàn thành.',
-    OUT_OF_WINDOW: 'Ngoài khung giờ làm bài.',
-    NOT_ENROLLED: 'Bạn không thuộc lớp được giao đề.',
-    NO_CLASSROOM: 'Đề chưa được giao cho lớp nào.',
-    NO_VERSION: 'Đề chưa có mã đề.',
-    ALREADY_SUBMITTED: 'Bạn đã nộp bài cho đề này.',
-    TIME_UP: 'Đã hết giờ làm bài.',
-  }
-  if (byCode[text]) return byCode[text]
-
-  const patterns: { match: string; label: string }[] = [
-    { match: 'Bài thi chưa được mở (DRAFT)', label: 'Đề thi còn ở trạng thái nháp.' },
-    { match: 'Bạn không thuộc lớp được giao đề thi này', label: 'Bạn không thuộc lớp được giao đề.' },
-    { match: 'Đề thi chưa được giao cho lớp nào', label: 'Đề chưa được giao cho lớp nào.' },
-    { match: 'Bạn đã nộp bài thi này rồi', label: 'Bạn đã nộp bài cho đề này.' },
-    { match: 'Đã hết thời gian làm bài', label: 'Đã hết giờ làm bài.' },
-    { match: 'Bài thi chưa được tạo mã đề', label: 'Đề chưa có mã đề.' },
-  ]
-
-  for (const pattern of patterns) {
-    if (text.includes(pattern.match)) return pattern.label
-  }
-
-  return text || 'Không thể vào làm bài.'
-}
+export { mapExamTakeError } from '../lib/examErrors'
 
 export function answersToSubmitPayload(answers: Record<number, string | string[]>): Record<string, string> {
   return Object.fromEntries(

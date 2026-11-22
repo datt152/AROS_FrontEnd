@@ -4,6 +4,7 @@ import { STALE_TIME } from '../../../lib/queryStaleTime'
 import {
   createExamTemplate,
   deleteExamTemplate,
+  generateExamTemplate,
   getExamTemplate,
   getExamTemplates,
   previewExamTemplate,
@@ -11,6 +12,7 @@ import {
 } from '../api/examTemplates.api'
 import type { GetExamTemplatesParams } from '../api/examTemplates.api'
 import type {
+  ExamTemplateGeneratePayload,
   ExamTemplatePayload,
   ExamTemplatePreviewPayload,
 } from '../types/examTemplate.types'
@@ -49,8 +51,10 @@ export function useCreateExamTemplate() {
 
   return useMutation({
     mutationFn: (payload: ExamTemplatePayload) => createExamTemplate(payload),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: examTemplateKeys.all })
+    onSuccess: (created) => {
+      // Dùng luôn response create — tránh GET /:id trùng dữ liệu ngay sau tạo
+      queryClient.setQueryData(examTemplateKeys.detail(created.id), created)
+      void queryClient.invalidateQueries({ queryKey: examTemplateKeys.lists() })
     },
   })
 }
@@ -82,5 +86,18 @@ export function useDeleteExamTemplate() {
 export function usePreviewExamTemplate() {
   return useMutation({
     mutationFn: (payload: ExamTemplatePreviewPayload) => previewExamTemplate(payload),
+  })
+}
+
+export function useGenerateExamTemplate() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (payload: ExamTemplateGeneratePayload) => generateExamTemplate(payload),
+    onSuccess: (created) => {
+      // Seed cache detail từ generate — không refetch GET /:id cùng payload
+      queryClient.setQueryData(examTemplateKeys.detail(created.id), created)
+      void queryClient.invalidateQueries({ queryKey: examTemplateKeys.lists() })
+    },
   })
 }

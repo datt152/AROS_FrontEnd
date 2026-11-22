@@ -627,7 +627,7 @@ export async function getExamVersionDetail(examId: number, versionCode: string):
   }
 }
 
-/** Tải PDF mã đề: GET /v1/exams/{id}/versions/{code}/pdf */
+/** Tải PDF mã đề: GET /v1/exams/{id}/versions/{code}/pdf (Bearer qua apiClient, không mở URL trình duyệt). */
 export async function getExamVersionPdf(examId: number, versionCode: string): Promise<Blob> {
   const response = await apiClient.get<Blob>(
     `/v1/exams/${examId}/versions/${encodeURIComponent(versionCode)}/pdf`,
@@ -636,6 +636,8 @@ export async function getExamVersionPdf(examId: number, versionCode: string): Pr
       timeout: 60_000,
       headers: {
         Accept: 'application/pdf',
+        // GET không có body — bỏ Content-Type mặc định application/json
+        'Content-Type': undefined,
       },
     },
   )

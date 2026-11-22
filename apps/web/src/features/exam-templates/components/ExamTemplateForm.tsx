@@ -1,16 +1,13 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Button } from '../../../components/ui/Button'
 import { Input } from '../../../components/ui/Input'
-import { getApiErrorMessage } from '@aros/shared/api/apiError'
 import { focusFirstFormError } from '../../../utils/focusFormError'
 import { QUESTION_TYPE_LABEL } from '@aros/shared/features/exams/types/exam.types'
-import { usePreviewExamTemplate } from '../hooks/useExamTemplates'
 import type {
   ExamTemplateFormErrors,
   ExamTemplateFormValues,
   ExamTemplateItem,
-  ExamTemplatePreviewResult,
   ExamTemplateSelectionMode,
   ExamTemplateTopicSelection,
   TemplateQuestionOption,
@@ -45,7 +42,15 @@ function toFormValues(item?: ExamTemplateItem): ExamTemplateFormValues {
     questionIds: item?.questionIds ?? [],
     selectionMode: 'MANUAL',
     topicCounts: {},
+    isOmr: item?.isOmr ?? false,
   }
+}
+
+function isOmrCompatibleQuestion(question: TemplateQuestionOption) {
+  if (question.type !== 'SINGLE_CHOICE') return false
+  const optionCount = question.optionCount
+  if (typeof optionCount === 'number') return optionCount > 0 && optionCount <= 4
+  return true
 }
 
 function buildTopicSelections(
@@ -85,40 +90,67 @@ export function ExamTemplateForm({
   onSubmit,
   onCancel,
 }: ExamTemplateFormProps) {
-  const previewMutation = usePreviewExamTemplate()
   const titleInputRef = useRef<HTMLInputElement>(null)
   const [topicFilter, setTopicFilter] = useState<number | ''>('')
   const [values, setValues] = useState<ExamTemplateFormValues>(() => toFormValues(initialValues))
   const [errors, setErrors] = useState<ExamTemplateFormErrors>({})
-  const [previewError, setPreviewError] = useState<string | null>(null)
   const [isComposing, setIsComposing] = useState(false)
 
   const isByTopic = values.selectionMode === 'BY_TOPIC'
   const canUseByTopic = mode === 'create'
-  const busy = isSubmitting || previewMutation.isPending
+  const busy = isSubmitting
 
   const availableQuestions = useMemo(() => {
     if (!values.subjectId) return []
     return questionOptions.filter((question) => {
       if (question.subjectId !== values.subjectId) return false
       if (topicFilter !== '' && question.topicId !== topicFilter) return false
+      if (values.isOmr && !isOmrCompatibleQuestion(question)) return false
       return true
     })
-  }, [questionOptions, values.subjectId, topicFilter])
+  }, [questionOptions, values.subjectId, topicFilter, values.isOmr])
+
+  /** Đã load được câu của môn chưa — ưu tiên đếm từ ngân hàng thật, không tin questionCount API nếu lệch */
+  const hasLoadedSubjectQuestions = useMemo(() => {
+    if (!values.subjectId) return false
+    return questionOptions.some((question) => question.subjectId === values.subjectId)
+  }, [questionOptions, values.subjectId])
 
   const topicRows = useMemo(() => {
     if (!values.subjectId) return []
     return topicOptions.map((topic) => {
-      const fromApi = topic.questionCount
-      const fromLoaded = questionOptions.filter(
-        (q) => q.subjectId === values.subjectId && q.topicId === topic.id,
-      ).length
+      const fromLoaded = questionOptions.filter((question) => {
+        if (question.subjectId !== values.subjectId) return false
+        if (question.topicId !== topic.id) return false
+        if (values.isOmr && !isOmrCompatibleQuestion(question)) return false
+        return true
+      }).length
+      // Có dữ liệu câu hỏi đã load → dùng số thật; chưa load → tạm theo API topic
+      const available = hasLoadedSubjectQuestions ? fromLoaded : Math.max(0, topic.questionCount)
       return {
         ...topic,
-        available: Math.max(fromApi, fromLoaded),
+        available,
       }
     })
-  }, [topicOptions, questionOptions, values.subjectId])
+  }, [topicOptions, questionOptions, values.subjectId, values.isOmr, hasLoadedSubjectQuestions])
+
+  const subjectAvailable = useMemo(() => {
+    if (!values.subjectId) return 0
+    if (hasLoadedSubjectQuestions) {
+      return questionOptions.filter((question) => {
+        if (question.subjectId !== values.subjectId) return false
+        if (values.isOmr && !isOmrCompatibleQuestion(question)) return false
+        return true
+      }).length
+    }
+    return topicRows.reduce((sum, topic) => sum + topic.available, 0)
+  }, [
+    hasLoadedSubjectQuestions,
+    questionOptions,
+    values.subjectId,
+    values.isOmr,
+    topicRows,
+  ])
 
   const plannedTotal = useMemo(() => {
     return topicRows.reduce((sum, topic) => {
@@ -128,9 +160,17 @@ export function ExamTemplateForm({
     }, 0)
   }, [topicRows, values.topicCounts])
 
-  function clearPreview() {
-    setPreviewError(null)
-  }
+  // Khi câu hỏi môn load xong (hoặc đổi OMR), kéo số nhập về đúng trần ngân hàng thật
+  useEffect(() => {
+    if (!hasLoadedSubjectQuestions || !values.subjectId) return
+    setValues((current) => {
+      const nextCounts = clampTopicCountsForOmr(current.topicCounts, current.isOmr)
+      const changed = topicOptions.some((topic) => nextCounts[topic.id] !== current.topicCounts[topic.id])
+      if (!changed) return current
+      return { ...current, topicCounts: nextCounts }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ clamp khi nguồn đếm đổi
+  }, [hasLoadedSubjectQuestions, values.subjectId, values.isOmr, questionOptions, topicOptions])
 
   function updateSubject(subjectId: number | '') {
     setValues((current) => ({
@@ -140,7 +180,6 @@ export function ExamTemplateForm({
       topicCounts: {},
     }))
     setTopicFilter('')
-    clearPreview()
     setErrors((current) => ({
       ...current,
       subjectId: undefined,
@@ -158,24 +197,40 @@ export function ExamTemplateForm({
       questionIds: next === 'BY_TOPIC' ? [] : current.questionIds,
       topicCounts: next === 'MANUAL' ? {} : current.topicCounts,
     }))
-    clearPreview()
     setErrors((current) => ({ ...current, questionIds: undefined, topicCounts: undefined }))
   }
 
   function updateTopicCount(topicId: number, available: number, raw: string) {
-    const nextValue: number | '' = raw === '' ? '' : Number(raw)
+    let nextValue: number | '' = raw === '' ? '' : Number(raw)
+    if (typeof nextValue === 'number') {
+      if (!Number.isFinite(nextValue) || nextValue < 0) nextValue = 0
+      // Không cho nhập vượt số câu thật của topic
+      if (nextValue > available) nextValue = available
+    }
     setValues((current) => ({
       ...current,
       topicCounts: { ...current.topicCounts, [topicId]: nextValue },
     }))
-    clearPreview()
     setErrors((current) => ({ ...current, topicCounts: undefined, questionIds: undefined }))
-    if (typeof nextValue === 'number' && nextValue > available) {
-      setErrors((current) => ({
-        ...current,
-        topicCounts: `Không vượt quá số câu có sẵn (tối đa ${available})`,
-      }))
+  }
+
+  function clampTopicCountsForOmr(
+    topicCounts: Record<number, number | ''>,
+    isOmr: boolean,
+  ): Record<number, number | ''> {
+    const next = { ...topicCounts }
+    for (const topic of topicOptions) {
+      const fromLoaded = questionOptions.filter((question) => {
+        if (!values.subjectId || question.subjectId !== values.subjectId) return false
+        if (question.topicId !== topic.id) return false
+        if (isOmr && !isOmrCompatibleQuestion(question)) return false
+        return true
+      }).length
+      const available = hasLoadedSubjectQuestions ? fromLoaded : Math.max(0, topic.questionCount)
+      const raw = next[topic.id]
+      if (typeof raw === 'number' && raw > available) next[topic.id] = available
     }
+    return next
   }
 
   function toggleQuestion(questionId: number) {
@@ -207,45 +262,6 @@ export function ExamTemplateForm({
     setErrors((current) => ({ ...current, questionIds: undefined }))
   }
 
-  async function runPreview(): Promise<ExamTemplatePreviewResult | null> {
-    const title = (titleInputRef.current?.value ?? values.title).trim()
-    if (!title) {
-      setErrors((current) => ({ ...current, title: 'Vui lòng nhập tiêu đề' }))
-      focusFirstFormError({ title: 'Vui lòng nhập tiêu đề' }, ['title'])
-      return null
-    }
-    if (title !== values.title.trim()) {
-      setValues((current) => ({ ...current, title }))
-    }
-    if (!values.subjectId) {
-      setErrors((current) => ({ ...current, subjectId: 'Vui lòng chọn môn học' }))
-      return null
-    }
-    const built = buildTopicSelections(topicRows, values.topicCounts)
-    if (built.error) {
-      setErrors((current) => ({ ...current, topicCounts: built.error }))
-      focusFirstFormError({ topicCounts: built.error }, ['topicCounts'])
-      return null
-    }
-
-    setPreviewError(null)
-    setErrors((current) => ({ ...current, title: undefined, topicCounts: undefined }))
-    try {
-      const result = await previewMutation.mutateAsync({
-        title,
-        subjectId: Number(values.subjectId),
-        selectionMode: 'BY_TOPIC',
-        topicSelections: built.selections,
-      })
-      setValues((current) => ({ ...current, title, questionIds: result.questionIds }))
-      return result
-    } catch (error) {
-      const message = getApiErrorMessage(error, 'Không thể random câu hỏi theo chủ đề')
-      setPreviewError(message)
-      return null
-    }
-  }
-
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
     const title = (titleInputRef.current?.value ?? values.title).trim()
@@ -262,15 +278,19 @@ export function ExamTemplateForm({
     if (isByTopic) {
       const built = buildTopicSelections(topicRows, values.topicCounts)
       if (built.error) nextErrors.topicCounts = built.error
+      const planned = built.selections.reduce((sum, item) => sum + item.count, 0)
+      if (!nextErrors.topicCounts && planned > subjectAvailable) {
+        nextErrors.topicCounts = values.isOmr
+          ? `Môn chỉ có ${subjectAvailable} câu phù hợp OMR, không thể lấy ${planned} câu`
+          : `Môn chỉ có ${subjectAvailable} câu trong ngân hàng, không thể lấy ${planned} câu`
+      }
       setErrors(nextErrors)
       if (Object.keys(nextErrors).length > 0) {
         focusFirstFormError(nextErrors, ['title', 'subjectId', 'topicCounts'])
         return
       }
-
-      const previewed = await runPreview()
-      if (!previewed) return
-      questionIds = previewed.questionIds
+      // Random OMR/Online qua POST /exam-templates/generate ở parent — không preview+create
+      questionIds = []
     } else {
       if (questionIds.length < 1) nextErrors.questionIds = 'Chọn ít nhất 1 câu hỏi'
       setErrors(nextErrors)
@@ -286,6 +306,7 @@ export function ExamTemplateForm({
       questionIds,
       selectionMode: values.selectionMode,
       topicCounts: values.topicCounts,
+      isOmr: values.isOmr,
     })
   }
 
@@ -354,6 +375,37 @@ export function ExamTemplateForm({
         </select>
         {errors.subjectId ? <p className="text-sm text-red-500">{errors.subjectId}</p> : null}
       </div>
+
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-3">
+        <input
+          type="checkbox"
+          checked={values.isOmr}
+          disabled={busy}
+          onChange={(event) => {
+            const next = event.target.checked
+            setValues((current) => ({
+              ...current,
+              isOmr: next,
+              topicCounts: clampTopicCountsForOmr(current.topicCounts, next),
+              // Bỏ chọn câu không còn phù hợp OMR
+              questionIds: next
+                ? current.questionIds.filter((id) => {
+                    const question = questionOptions.find((item) => item.questionId === id)
+                    return question ? isOmrCompatibleQuestion(question) : false
+                  })
+                : current.questionIds,
+            }))
+            setErrors((current) => ({ ...current, topicCounts: undefined }))
+          }}
+          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600"
+        />
+        <span>
+          <span className="block text-sm font-medium text-slate-800">Đề OMR (chấm phiếu tô)</span>
+          <span className="mt-0.5 block text-xs text-slate-500">
+            Chỉ random / hiển thị câu một đáp án, tối đa 4 lựa chọn.
+          </span>
+        </span>
+      </label>
 
       {canUseByTopic ? (
         <div className="space-y-2">
@@ -451,20 +503,27 @@ export function ExamTemplateForm({
                   )
                 })}
               </ul>
-              <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
-                <span className="text-slate-500">{topicRows.length} chủ đề</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2.5 text-sm">
+                <span className="text-slate-500">
+                  {topicRows.length} chủ đề · Ngân hàng:{' '}
+                  <span className="font-medium tabular-nums text-slate-700">{subjectAvailable}</span>
+                  {values.isOmr ? ' câu OMR' : ' câu'}
+                </span>
                 <span className="font-medium text-slate-800">
-                  Tổng lấy: <span className="tabular-nums text-blue-700">{plannedTotal}</span> câu
+                  Tổng lấy:{' '}
+                  <span
+                    className={`tabular-nums ${
+                      plannedTotal > subjectAvailable ? 'text-red-600' : 'text-blue-700'
+                    }`}
+                  >
+                    {plannedTotal}
+                  </span>
+                  /{subjectAvailable}
                 </span>
               </div>
             </div>
           )}
 
-          {previewError ? (
-            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-600">
-              {previewError}
-            </p>
-          ) : null}
         </div>
       ) : (
         <div className="space-y-3">
@@ -561,10 +620,10 @@ export function ExamTemplateForm({
           Hủy
         </Button>
         <Button type="submit" disabled={busy}>
-          {isSubmitting || previewMutation.isPending
+          {isSubmitting
             ? mode === 'create'
-              ? previewMutation.isPending
-                ? 'Đang random câu hỏi...'
+              ? isByTopic
+                ? 'Đang random & tạo...'
                 : 'Đang tạo...'
               : 'Đang lưu...'
             : mode === 'create'

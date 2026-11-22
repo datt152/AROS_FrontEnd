@@ -154,6 +154,8 @@ export function ExamForm({
   const templatesQuery = useExamTemplates(
     {
       subjectId: typeof selectedSubjectId === 'number' ? selectedSubjectId : undefined,
+      // OMR chỉ trả về đề mẫu tag OMR
+      isOmr: isOmr ? true : undefined,
       page: 0,
       size: 50,
     },

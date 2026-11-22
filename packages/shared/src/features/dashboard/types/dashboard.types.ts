@@ -202,12 +202,5 @@ export function mapStatsToCards(stats: DashboardStats): DashboardStatCard[] {
       hint: 'Thư viện đề của bạn',
       tone: 'slate',
     },
-    {
-      id: 'pending',
-      label: 'Chờ xử lý',
-      value: stats.pendingActionCount,
-      hint: 'Việc cần làm hôm nay',
-      tone: 'rose',
-    },
   ]
 }

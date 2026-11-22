@@ -1,4 +1,4 @@
-export type GradingStudentStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'EXPIRED' | 'SUBMITTED'
+export type GradingStudentStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'SUBMITTED'
 
 export type QuestionType = 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE'
 
@@ -79,21 +79,18 @@ export type GradingSummaryCounts = {
   total: number
   submitted: number
   inProgress: number
-  expired: number
   notStarted: number
 }
 
 export const GRADING_STATUS_LABEL: Record<GradingStudentStatus, string> = {
   NOT_STARTED: 'Chưa làm',
   IN_PROGRESS: 'Đang làm',
-  EXPIRED: 'Hết giờ / chưa nộp',
   SUBMITTED: 'Đã nộp',
 }
 
 export const GRADING_STATUS_BADGE_CLASS: Record<GradingStudentStatus, string> = {
   NOT_STARTED: 'bg-slate-100 text-slate-600',
   IN_PROGRESS: 'bg-amber-50 text-amber-800',
-  EXPIRED: 'bg-red-50 text-red-700',
   SUBMITTED: 'bg-emerald-50 text-emerald-800',
 }
 
@@ -111,7 +108,7 @@ export function formatGradingDateTime(value: string | null | undefined) {
 }
 
 export function formatScoreDisplay(score: number | null | undefined, maxScore: number, status: GradingStudentStatus) {
-  if (status === 'EXPIRED' || status === 'NOT_STARTED' || status === 'IN_PROGRESS') return '—'
+  if (status === 'NOT_STARTED' || status === 'IN_PROGRESS') return '—'
   if (score === null || score === undefined) return '—'
   return `${score.toFixed(2)}/${maxScore.toFixed(2)}`
 }
@@ -126,10 +123,9 @@ export function summarizeGradingStudents(students: GradingStudentRow[]): Grading
       acc.total += 1
       if (student.status === 'SUBMITTED') acc.submitted += 1
       else if (student.status === 'IN_PROGRESS') acc.inProgress += 1
-      else if (student.status === 'EXPIRED') acc.expired += 1
       else acc.notStarted += 1
       return acc
     },
-    { total: 0, submitted: 0, inProgress: 0, expired: 0, notStarted: 0 },
+    { total: 0, submitted: 0, inProgress: 0, notStarted: 0 },
   )
 }
