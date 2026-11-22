@@ -13,11 +13,21 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
 
 import { colors } from '@/theme/colors'
 
-import { useOmrExams } from '../hooks/useOmr'
+import { useOmrExams, useOmrExamVersionsMany } from '../hooks/useOmr'
+
+function getOmrReadyWarning(hasVersions: boolean, hasClassrooms: boolean): string | null {
+  if (hasVersions && hasClassrooms) return null
+  if (!hasVersions && !hasClassrooms) {
+    return 'Đề chưa có mã đề và chưa giao lớp. Hãy cập nhật trên web trước khi mở phiên chấm.'
+  }
+  if (!hasVersions) {
+    return 'Đề chưa có mã đề. Hãy sinh mã đề trên web trước khi mở phiên chấm.'
+  }
+  return 'Đề chưa được giao lớp. Hãy giao lớp trên web trước khi mở phiên chấm.'
+}
 
 export function OmrExamListScreen() {
   const router = useRouter()
@@ -35,22 +45,30 @@ export function OmrExamListScreen() {
     )
   }, [examsQuery.data, search])
 
+  const examIds = useMemo(() => exams.map((exam) => exam.id), [exams])
+  const versionQueries = useOmrExamVersionsMany(examIds)
+  const versionsByExamId = useMemo(() => {
+    const map = new Map<number, string[]>()
+    examIds.forEach((id, index) => {
+      const codes = versionQueries[index]?.data ?? []
+      map.set(id, codes)
+    })
+    return map
+  }, [examIds, versionQueries])
+
   const isRefreshing = examsQuery.isFetching && !examsQuery.isLoading
 
   if (examsQuery.isLoading) {
     return (
-      <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.fullCenter}>
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Đang tải đề OMR…</Text>
       </View>
-      </SafeAreaView>
     )
   }
 
   if (examsQuery.isError) {
     return (
-      <SafeAreaView style={styles.screen} edges={['top']}>
       <View style={styles.fullCenter}>
         <View style={styles.errorIcon}>
           <Ionicons name="cloud-offline-outline" size={36} color={colors.danger} />
@@ -65,12 +83,11 @@ export function OmrExamListScreen() {
           <Text style={styles.actionBtnText}>Thử lại</Text>
         </Pressable>
       </View>
-      </SafeAreaView>
     )
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
+    <View style={styles.screen}>
     <FlatList
       style={styles.screen}
       data={exams}
@@ -113,15 +130,20 @@ export function OmrExamListScreen() {
         </View>
       }
       renderItem={({ item }) => {
-        const versionCodes = item.versionCodes ?? []
+        const versionCodes = versionsByExamId.get(item.id) ?? item.versionCodes ?? []
         const classroomCount = item.classroomIds?.length ?? 0
-        const ready = versionCodes.length > 0 && classroomCount > 0
+        const hasVersions = versionCodes.length > 0
+        const hasClassrooms = classroomCount > 0
+        const ready = hasVersions && hasClassrooms
+        const warnText = getOmrReadyWarning(hasVersions, hasClassrooms)
         return (
           <Pressable
             style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-            onPress={() =>
+            disabled={!ready}
+            onPress={() => {
+              if (!ready) return
               router.push({ pathname: '/teacher/sessions', params: { examId: String(item.id) } })
-            }
+            }}
           >
             <View style={styles.cardTop}>
               <View style={styles.cardTitleWrap}>
@@ -148,11 +170,7 @@ export function OmrExamListScreen() {
               </View>
             </View>
 
-            {!ready ? (
-              <Text style={styles.warnText}>
-                Cần có mã đề và ít nhất một lớp trước khi mở phiên chấm.
-              </Text>
-            ) : null}
+            {warnText ? <Text style={styles.warnText}>{warnText}</Text> : null}
 
             <View style={[styles.openBtn, !ready && styles.openBtnMuted]}>
               <Ionicons
@@ -173,7 +191,7 @@ export function OmrExamListScreen() {
         )
       }}
     />
-    </SafeAreaView>
+    </View>
   )
 }
 
@@ -183,9 +201,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   listContent: {
-    padding: 16,
-    gap: 12,
+    paddingHorizontal: 16,
     paddingBottom: 32,
+    gap: 12,
   },
   fullCenter: {
     flex: 1,

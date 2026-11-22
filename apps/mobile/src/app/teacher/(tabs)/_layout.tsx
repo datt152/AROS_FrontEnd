@@ -1,15 +1,26 @@
 import { Tabs } from 'expo-router'
 
+import { ArosHeaderBrand, ArosHeaderGreeting } from '@/components/ArosHeaderBrand'
 import { tabIcon } from '@/components/TabIcon'
 import { colors } from '@/theme/colors'
 
 export default function TeacherTabsLayout() {
   return (
-    <Tabs screenOptions={{ tabBarActiveTintColor: colors.primary }}>
-      <Tabs.Screen name="index" options={{ title: 'Chấm OMR', tabBarIcon: tabIcon('scan-outline') }} />
+    <Tabs
+      screenOptions={{
+        tabBarActiveTintColor: colors.primary,
+        headerLeft: () => <ArosHeaderBrand />,
+        headerRight: () => <ArosHeaderGreeting />,
+        headerTitle: () => null,
+      }}
+    >
+      <Tabs.Screen
+        name="index"
+        options={{ tabBarLabel: 'Chấm OMR', tabBarIcon: tabIcon('scan-outline') }}
+      />
       <Tabs.Screen
         name="account"
-        options={{ title: 'Tài khoản', tabBarIcon: tabIcon('person-circle-outline') }}
+        options={{ tabBarLabel: 'Tài khoản', tabBarIcon: tabIcon('person-circle-outline') }}
       />
     </Tabs>
   )

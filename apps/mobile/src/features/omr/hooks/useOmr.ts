@@ -5,7 +5,7 @@ import type {
   OmrSheetReviewPayload,
 } from '@aros/shared/features/omr/types/omr.types'
 import type { UploadFile } from '@aros/shared/platform/uploadFile'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
   createExamSession,
@@ -59,6 +59,18 @@ export function useOmrExamVersions(examId: number | undefined) {
     queryFn: () => getExamVersions(examId!),
     enabled: validId(examId),
     staleTime: 5 * 60_000,
+  })
+}
+
+/** Lấy mã đề cho nhiều đề OMR (giống web) — list exam thường không kèm versionCodes. */
+export function useOmrExamVersionsMany(ids: number[]) {
+  return useQueries({
+    queries: ids.map((id) => ({
+      queryKey: omrKeys.examVersions(id),
+      queryFn: () => getExamVersions(id),
+      enabled: id > 0,
+      staleTime: 5 * 60_000,
+    })),
   })
 }
 

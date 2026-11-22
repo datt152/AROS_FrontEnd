@@ -11,15 +11,7 @@ import {
 } from '@aros/shared/features/submissions/types/submission.types'
 import { getMyExams } from '@aros/shared/features/exams/api/exams.api'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { useMyClasses } from '@/features/classrooms/hooks/useMyClasses'
 import { useMySubmissions } from '@/features/submissions/hooks/useMySubmissions'

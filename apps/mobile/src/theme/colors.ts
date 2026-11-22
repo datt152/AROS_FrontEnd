@@ -1,6 +1,8 @@
 export const colors = {
   primary: '#2563EB',
   primaryPressed: '#1D4ED8',
+  /** Màu chữ logo AROS */
+  brand: '#2FAAF0',
   accent: '#059669',
   danger: '#DC2626',
   dangerSoft: '#FEF2F2',

@@ -19,6 +19,7 @@ import { forgotPassword } from '@aros/shared/features/auth/api/auth.api'
 import { validateLoginForm, type LoginFieldErrors } from '@aros/shared/features/auth/lib/loginValidation'
 import { getStorage } from '@aros/shared/platform/storage'
 
+import { ArosBrand } from '@/components/ArosBrand'
 import { Button } from '@/components/ui/Button'
 import { TextField } from '@/components/ui/TextField'
 import { colors } from '@/theme/colors'
@@ -75,7 +76,7 @@ export function LoginScreen() {
           ) : (
             <>
               <View style={styles.header}>
-                <Text style={styles.brand}>AROS</Text>
+                <ArosBrand />
                 <Text style={styles.title}>Đăng nhập</Text>
                 <Text style={styles.subtitle}>Dùng tài khoản giáo viên hoặc sinh viên của bạn.</Text>
               </View>
@@ -155,7 +156,7 @@ export function LoginScreen() {
                 </Pressable>
 
                 <Button
-                  title="Đăng nhập"
+                  title={loginMutation.isPending ? 'Đang đăng nhập...' : 'Đăng nhập'}
                   onPress={handleSubmit}
                   loading={loginMutation.isPending}
                   disabled={state.status === 'restoring'}
@@ -242,7 +243,7 @@ function ForgotPasswordSection({
   return (
     <>
       <View style={styles.header}>
-        <Text style={styles.brand}>AROS</Text>
+        <ArosBrand />
         <Text style={styles.title}>Quên mật khẩu</Text>
         <Text style={styles.subtitle}>
           Nhập email tài khoản, hệ thống sẽ gửi liên kết đặt lại mật khẩu (hiệu lực 15 phút).
@@ -327,13 +328,7 @@ const styles = StyleSheet.create({
     gap: 20,
   },
   header: {
-    gap: 6,
-  },
-  brand: {
-    fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: colors.primary,
+    gap: 10,
   },
   title: {
     fontSize: 28,
@@ -380,6 +375,12 @@ const styles = StyleSheet.create({
   forgotLink: {
     alignSelf: 'flex-end',
     marginTop: -8,
+  },
+  pendingHint: {
+    fontSize: 13,
+    color: colors.textMuted,
+    textAlign: 'center',
+    lineHeight: 18,
   },
   forgotLinkText: {
     fontSize: 14,
