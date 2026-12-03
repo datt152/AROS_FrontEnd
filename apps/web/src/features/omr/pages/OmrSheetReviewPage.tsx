@@ -1,6 +1,6 @@
 import { AlertTriangle, ArrowLeft, Check, ImageOff } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { Button } from '../../../components/ui/Button'
 import { EmptyState } from '../../../components/ui/EmptyState'
@@ -54,6 +54,7 @@ export function OmrSheetReviewPage() {
   const sheetQuery = useOmrSheet(validSheetId)
   const sheet = sheetQuery.data
   const reviewMutation = useReviewOmrSheet(validSheetId, sheet?.examSessionId)
+  const navigate = useNavigate()
 
   const [draftAnswers, setDraftAnswers] = useState<Record<number, string>>({})
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -62,6 +63,17 @@ export function OmrSheetReviewPage() {
   const [hoveredQuestion, setHoveredQuestion] = useState<number | null>(null)
   /** Snapshot nhận dạng từ BE — không đổi khi sửa draft / sau lưu review */
   const [overlaySnapshot, setOverlaySnapshot] = useState<OmrAnswerItem[]>([])
+  const [toast, setToast] = useState<string | null>(null)
+  /** Đang chờ quay lại sau khi lưu thành công — khóa nút Lưu để không bấm lặp */
+  const [leaving, setLeaving] = useState(false)
+  const leaveTimerRef = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      if (leaveTimerRef.current) window.clearTimeout(leaveTimerRef.current)
+    },
+    [],
+  )
 
   useEffect(() => {
     if (!sheet) return
@@ -146,11 +158,18 @@ export function OmrSheetReviewPage() {
     setSaveError(null)
     try {
       const updated = await reviewMutation.mutateAsync({ answers })
-      setSavedNote(
-        updated.status === 'GRADED'
-          ? 'Đã lưu kết quả. Phiếu đã được chấm lại.'
-          : 'Đã lưu kết quả. Phiếu vẫn cần kiểm tra thêm.',
-      )
+      if (updated.status === 'GRADED') {
+        const sessionId = sheet.examSessionId
+        setToast('Đã lưu kết quả và chấm lại phiếu')
+        setLeaving(true)
+        leaveTimerRef.current = window.setTimeout(() => {
+          // Còn trang trước trong app thì quay lại; mở phiếu bằng link trực tiếp thì về danh sách phiếu
+          if (window.history.state?.idx > 0) navigate(-1)
+          else navigate(omrSessionPath(sessionId))
+        }, 1000)
+      } else {
+        setSavedNote('Đã lưu kết quả. Phiếu vẫn cần kiểm tra thêm.')
+      }
     } catch (error) {
       setSaveError(getApiErrorMessage(error, 'Không lưu được kết quả'))
     }
@@ -204,6 +223,12 @@ export function OmrSheetReviewPage() {
 
   return (
     <div className="space-y-6">
+      {toast ? (
+        <div className="fixed right-4 top-4 z-[80] rounded-xl border border-slate-200 bg-white px-4 py-3 text-lg text-slate-700 shadow-lg">
+          {toast}
+        </div>
+      ) : null}
+
       <div className="space-y-1">
         <Link
           to={omrSessionPath(sheet.examSessionId)}
@@ -348,7 +373,7 @@ export function OmrSheetReviewPage() {
           <div className="flex flex-col gap-2">
             <Button
               onClick={() => void handleSaveReview()}
-              disabled={reviewMutation.isPending || displayAnswers.length === 0}
+              disabled={reviewMutation.isPending || leaving || displayAnswers.length === 0}
             >
               <Check className="h-4 w-4" strokeWidth={1.75} />
               {reviewMutation.isPending ? 'Đang lưu...' : 'Lưu kết quả'}
