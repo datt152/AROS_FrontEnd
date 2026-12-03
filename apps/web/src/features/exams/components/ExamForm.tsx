@@ -48,6 +48,20 @@ const selectClassName = (hasError: boolean) =>
       : 'border-slate-200 focus:border-blue-400 focus:ring-blue-100'
   }`
 
+/** Phiếu tô OMR luôn có đúng 4 lựa chọn A-D */
+const OMR_OPTION_COUNT = 4
+
+/**
+ * Câu hợp lệ cho đề OMR: câu một đáp án và có ĐÚNG 4 đáp án (không nhận câu 1-3 hoặc 5+ đáp án).
+ * Cùng quy tắc với isOmrCompatibleQuestion trong ExamTemplateForm.
+ */
+function isOmrCompatibleQuestion(question: { type: string; optionCount?: number | null }) {
+  if (question.type !== 'SINGLE_CHOICE') return false
+  const optionCount = question.optionCount
+  if (typeof optionCount === 'number') return optionCount === OMR_OPTION_COUNT
+  return true
+}
+
 /** Ngày thi OMR phải sau ngày tạo đề (tạo mới: sau hôm nay). */
 function getMinExamDate(createdAt?: string) {
   const date = createdAt ? new Date(createdAt) : new Date()
@@ -182,11 +196,12 @@ export function ExamForm({
     if (!selectedSubjectId) return []
     return questionOptions.filter((question) => {
       if (question.subjectId !== selectedSubjectId) return false
-      if (selectedMode === 'OMR_PAPER' && question.type === 'MULTIPLE_CHOICE') return false
       if (topicFilter !== '' && question.topicId !== topicFilter) return false
+      // Đề Online: hiển thị tất cả câu hỏi; đề OMR: chỉ câu phù hợp phiếu tô (1 đáp án, đúng 4 đáp án)
+      if (isOmr && !isOmrCompatibleQuestion(question)) return false
       return true
     })
-  }, [questionOptions, selectedSubjectId, selectedMode, topicFilter])
+  }, [questionOptions, selectedSubjectId, isOmr, topicFilter])
 
   const subjectTemplates = sortByNewest(templatesQuery.data?.items ?? [])
 
@@ -696,7 +711,7 @@ export function ExamForm({
             <p className="text-sm font-medium text-slate-800">Chọn câu hỏi</p>
             <p className="mt-0.5 text-xs text-slate-500">
               Chọn thủ công từng câu hoặc lấy nguyên bộ từ thư viện đề.
-              {isOmr ? ' OMR chỉ hỗ trợ câu một đáp án.' : ''}
+              {isOmr ? ' OMR chỉ hỗ trợ câu một đáp án, đúng 4 đáp án (A-D).' : ''}
             </p>
           </div>
 

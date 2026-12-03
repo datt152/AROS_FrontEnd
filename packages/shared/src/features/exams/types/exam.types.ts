@@ -62,6 +62,7 @@ export type QuestionPickItem = {
   subjectId: number
   topicId?: number | null
   topicName?: string | null
+  optionCount?: number
 }
 
 export type SubjectOption = {

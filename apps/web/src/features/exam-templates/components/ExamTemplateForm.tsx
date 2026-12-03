@@ -49,7 +49,7 @@ function toFormValues(item?: ExamTemplateItem): ExamTemplateFormValues {
 function isOmrCompatibleQuestion(question: TemplateQuestionOption) {
   if (question.type !== 'SINGLE_CHOICE') return false
   const optionCount = question.optionCount
-  if (typeof optionCount === 'number') return optionCount > 0 && optionCount <= 4
+  if (typeof optionCount === 'number') return optionCount == 4
   return true
 }
 

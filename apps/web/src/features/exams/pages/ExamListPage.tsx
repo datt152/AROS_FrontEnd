@@ -194,6 +194,7 @@ export function ExamListPage({ examMode }: ExamListPageProps) {
         subjectId: question.subjectId,
         topicId: question.topicId ?? null,
         topicName: question.topicName ?? null,
+        optionCount: question.options?.length ?? undefined,
       })),
     [questionsQuery.data?.items],
   )
