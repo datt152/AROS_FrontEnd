@@ -64,16 +64,30 @@ type SubmitErrorKind = 'retry' | 'auth' | 'final'
  * auth  : 401 (refresh token thất bại) → giữ bài, để AuthSessionBridge xử lý đăng nhập lại.
  * final : server đã trả lời và từ chối (400/403/409...) → không thử lại.
  */
-function classifySubmitError(error: unknown): { kind: SubmitErrorKind; status?: number } {
+/** Server từ chối vì bài đã đóng. BE hiện trả 500 kèm message này nên phải nhận diện theo nội dung. */
+const CLOSED_MESSAGE_PATTERN = /hết thời gian|hết hạn|hết giờ|đã nộp|đã kết thúc|đã đóng/i
+/** Chỉ các mã này mới là lỗi tạm thời, đáng thử lại. 500 thường là lỗi nghiệp vụ nên KHÔNG retry. */
+const RETRYABLE_STATUSES = [408, 429, 502, 503, 504]
+
+function classifySubmitError(error: unknown): {
+  kind: SubmitErrorKind
+  status?: number
+  closed: boolean
+} {
   if (axios.isAxiosError(error)) {
-    if (!error.response) return { kind: 'retry' }
+    if (!error.response) return { kind: 'retry', closed: false }
     const status = error.response.status
-    if (status === 401) return { kind: 'auth', status }
-    if (status === 408 || status === 429 || status >= 500) return { kind: 'retry', status }
-    return { kind: 'final', status }
+    const data = error.response.data as { message?: unknown } | undefined
+    const serverMessage = typeof data?.message === 'string' ? data.message : ''
+    const closed = CLOSED_MESSAGE_PATTERN.test(serverMessage)
+
+    if (status === 401) return { kind: 'auth', status, closed: false }
+    if (closed) return { kind: 'final', status, closed: true }
+    if (RETRYABLE_STATUSES.includes(status)) return { kind: 'retry', status, closed: false }
+    return { kind: 'final', status, closed: false }
   }
   // Lỗi không phải axios (vd. body trả về thiếu field): server đã xử lý, không spam lại.
-  return { kind: 'final' }
+  return { kind: 'final', closed: false }
 }
 
 export function ExamTakePage() {
@@ -271,7 +285,7 @@ export function ExamTakePage() {
       setSubmitDialogOpen(false)
       void navigate(ROUTES.student.takeExam, { replace: true, state: null })
     } catch (error) {
-      const { kind, status } = classifySubmitError(error)
+      const { kind, status, closed } = classifySubmitError(error)
       setSubmitDialogOpen(false) // để người dùng thấy thông báo lỗi
 
       if (kind === 'retry') {
@@ -293,7 +307,7 @@ export function ExamTakePage() {
         setSubmitError('Phiên đăng nhập đã hết hạn. Bài làm vẫn được lưu trên máy.')
       } else {
         const message = mapExamTakeError(getApiErrorMessage(error, 'Không thể nộp bài'))
-        if (expiredRef.current || status === 409) {
+        if (closed || expiredRef.current || status === 409) {
           // Server đã trả lời (hết hạn / đã nộp...) → kết thúc, không gọi lại
           finishedRef.current = true
           clearExamTakeDraft(userEmail, exam.examId, classroomId, 'exam')
