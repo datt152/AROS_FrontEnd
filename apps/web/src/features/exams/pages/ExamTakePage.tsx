@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import axios from 'axios'
 import { Maximize2 } from 'lucide-react'
 
 import { Button } from '../../../components/ui/Button'
@@ -32,6 +33,13 @@ import {
 
 type Phase = 'answering' | 'preview'
 
+/** Số lần tự thử lại tối đa (có backoff) sau khi hết giờ. Quá số này thì chờ có mạng / bấm "Thử nộp lại". */
+const MAX_AUTO_RETRIES = 6
+
+const OFFLINE_MESSAGE = 'Mất kết nối mạng. Bài làm đã được lưu trên máy.'
+const OFFLINE_EXPIRED_MESSAGE =
+  'Đã hết giờ và đang mất kết nối mạng. Bài làm đã được lưu trên máy và sẽ tự động nộp khi có mạng trở lại.'
+
 function readTakeState(state: unknown): TakeExamLocationState | undefined {
   if (!state || typeof state !== 'object') return undefined
   const examId = (state as TakeExamLocationState).examId
@@ -49,6 +57,25 @@ function hasAnswer(value: string | string[] | undefined) {
   return value.length > 0
 }
 
+type SubmitErrorKind = 'retry' | 'auth' | 'final'
+
+/**
+ * retry : lỗi mạng / timeout / 5xx / 408 / 429 → giữ bài, thử lại sau.
+ * auth  : 401 (refresh token thất bại) → giữ bài, để AuthSessionBridge xử lý đăng nhập lại.
+ * final : server đã trả lời và từ chối (400/403/409...) → không thử lại.
+ */
+function classifySubmitError(error: unknown): { kind: SubmitErrorKind; status?: number } {
+  if (axios.isAxiosError(error)) {
+    if (!error.response) return { kind: 'retry' }
+    const status = error.response.status
+    if (status === 401) return { kind: 'auth', status }
+    if (status === 408 || status === 429 || status >= 500) return { kind: 'retry', status }
+    return { kind: 'final', status }
+  }
+  // Lỗi không phải axios (vd. body trả về thiếu field): server đã xử lý, không spam lại.
+  return { kind: 'final' }
+}
+
 export function ExamTakePage() {
   const location = useLocation()
   const navigate = useNavigate()
@@ -64,25 +91,39 @@ export function ExamTakePage() {
   const classroomId = locationTake?.classroomId ?? activeTake?.classroomId
 
   const shellRef = useRef<HTMLElement | null>(null)
+  const lockRef = useRef<HTMLDivElement | null>(null)
   const fullscreen = useFullscreen(shellRef)
   const draftRestoredRef = useRef(false)
   const [draftReady, setDraftReady] = useState(false)
 
   const [result, setResult] = useState<SubmissionResultItem | null>(null)
   const [submittedExam, setSubmittedExam] = useState<ExamTakeItem | null>(null)
+  const [closedReason, setClosedReason] = useState<string | null>(null)
   const [answers, setAnswers] = useState<Record<number, string | string[]>>({})
   const [flagged, setFlagged] = useState<Set<number>>(() => new Set())
   const [currentIndex, setCurrentIndex] = useState(0)
   const [phase, setPhase] = useState<Phase>('answering')
   const [submitDialogOpen, setSubmitDialogOpen] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [isOffline, setIsOffline] = useState(
+    () => typeof navigator !== 'undefined' && !navigator.onLine,
+  )
   const [now, setNow] = useState(() => Date.now())
-  const autoSubmittedRef = useRef(false)
 
-  const takeQuery = useTakeExam(examId, classroomId, !result)
+  // Cờ điều khiển nộp bài (ref để không phụ thuộc vòng render)
+  const autoSubmittedRef = useRef(false) // đã kích hoạt tự nộp khi hết giờ (chỉ 1 lần)
+  const submittingRef = useRef(false) // single-flight: mỗi lúc chỉ 1 request nộp bài
+  const finishedRef = useRef(false) // đã nộp xong hoặc bài đã đóng → không gọi nữa
+  const attemptRef = useRef(0)
+  const retryTimerRef = useRef<number | undefined>(undefined)
+  const handleSubmitRef = useRef<(() => Promise<void>) | undefined>(undefined)
+  const expiredRef = useRef(false)
+
+  const takeQuery = useTakeExam(examId, classroomId, !result && !closedReason)
   const submitExam = useSubmitExam()
   const exam = submittedExam ?? takeQuery.data
 
+  // Khôi phục bản nháp
   useEffect(() => {
     if (!exam || !classroomId || draftRestoredRef.current) return
     draftRestoredRef.current = true
@@ -102,8 +143,9 @@ export function ExamTakePage() {
     setDraftReady(true)
   }, [exam, userEmail, classroomId])
 
+  // Lưu bản nháp liên tục (để mất mạng / reload vẫn không mất bài)
   useEffect(() => {
-    if (!draftReady || !exam || !userEmail || !classroomId || result) return
+    if (!draftReady || !exam || !userEmail || !classroomId || result || closedReason) return
     saveExamTakeDraft(
       userEmail,
       {
@@ -118,28 +160,51 @@ export function ExamTakePage() {
       },
       'exam',
     )
-  }, [draftReady, exam, userEmail, classroomId, answers, flagged, currentIndex, phase, result])
+  }, [draftReady, exam, userEmail, classroomId, answers, flagged, currentIndex, phase, result, closedReason])
 
   const deadline = useMemo(() => {
     if (!exam) return 0
     return new Date(exam.startTime).getTime() + exam.duration * 60 * 1000
   }, [exam])
 
-  useEffect(() => {
-    if (result || !exam || exam.timeLimitEnabled === false) return
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [result, exam])
-
-  useEffect(() => {
-    if (result) void fullscreen.exit()
-  }, [result, fullscreen])
-
   const secondsLeft = exam ? Math.max(0, Math.floor((deadline - now) / 1000)) : 0
   const minutes = Math.floor(secondsLeft / 60)
   const seconds = secondsLeft % 60
   const timeLimitedActive = Boolean(exam && exam.timeLimitEnabled !== false && !result)
+  const expired = Boolean(exam && exam.timeLimitEnabled !== false && secondsLeft <= 0)
+  expiredRef.current = expired
   const timeWarning = useExamTimeWarning(timeLimitedActive ? secondsLeft : null, timeLimitedActive)
+
+  // Đồng hồ: dừng hẳn khi đã hết giờ (không còn re-render mỗi giây)
+  useEffect(() => {
+    if (result || !exam || exam.timeLimitEnabled === false || expired) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [result, exam, expired])
+
+  useEffect(() => {
+    if (result || closedReason) void fullscreen.exit()
+  }, [result, closedReason, fullscreen])
+
+  // Khóa thao tác (nav, đáp án, nút) khi hết giờ mà không cần sửa các component con
+  useEffect(() => {
+    const el = lockRef.current as (HTMLDivElement & { inert?: boolean }) | null
+    if (el) el.inert = expired
+  })
+
+  // Theo dõi trạng thái mạng
+  useEffect(() => {
+    const goOnline = () => setIsOffline(false)
+    const goOffline = () => setIsOffline(true)
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    return () => {
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+    }
+  }, [])
+
+  useEffect(() => () => window.clearTimeout(retryTimerRef.current), [])
 
   const questionIds = useMemo(() => exam?.questions.map((q) => q.questionId) ?? [], [exam])
   const unansweredCount = useMemo(() => {
@@ -178,9 +243,19 @@ export function ExamTakePage() {
     })
   }
 
-  async function handleSubmit(options?: { timedOut?: boolean }) {
-    if (!exam || !classroomId || submitExam.isPending) return
+  async function handleSubmit() {
+    if (!exam || !classroomId || submittingRef.current || finishedRef.current) return
+
+    // Đang offline: không bắn request, chờ sự kiện 'online'
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOffline(true)
+      return
+    }
+
+    window.clearTimeout(retryTimerRef.current)
+    submittingRef.current = true
     setSubmitError(null)
+
     try {
       const data = await submitExam.mutateAsync({
         examId: exam.examId,
@@ -188,26 +263,76 @@ export function ExamTakePage() {
         versionCode: exam.versionCode,
         answers: answersToSubmitPayload(answers),
       })
+      finishedRef.current = true
+      attemptRef.current = 0
       clearExamTakeDraft(userEmail, exam.examId, classroomId, 'exam')
       setSubmittedExam(exam)
       setResult(data)
       setSubmitDialogOpen(false)
       void navigate(ROUTES.student.takeExam, { replace: true, state: null })
     } catch (error) {
-      const message = getApiErrorMessage(error, 'Không thể nộp bài')
-      setSubmitError(mapExamTakeError(message))
-      if (options?.timedOut) autoSubmittedRef.current = false
+      const { kind, status } = classifySubmitError(error)
+      setSubmitDialogOpen(false) // để người dùng thấy thông báo lỗi
+
+      if (kind === 'retry') {
+        if (expiredRef.current && attemptRef.current < MAX_AUTO_RETRIES) {
+          const delay = Math.min(30_000, 2000 * 2 ** attemptRef.current)
+          attemptRef.current += 1
+          retryTimerRef.current = window.setTimeout(() => void handleSubmitRef.current?.(), delay)
+          setSubmitError(
+            'Chưa kết nối được máy chủ. Bài làm đã được lưu trên máy, hệ thống sẽ tự thử nộp lại.',
+          )
+        } else if (expiredRef.current) {
+          setSubmitError(
+            'Chưa nộp được bài. Bài làm đã được lưu trên máy, hãy kiểm tra mạng rồi bấm "Thử nộp lại".',
+          )
+        } else {
+          setSubmitError('Không thể kết nối máy chủ. Vui lòng kiểm tra mạng rồi nộp lại.')
+        }
+      } else if (kind === 'auth') {
+        setSubmitError('Phiên đăng nhập đã hết hạn. Bài làm vẫn được lưu trên máy.')
+      } else {
+        const message = mapExamTakeError(getApiErrorMessage(error, 'Không thể nộp bài'))
+        if (expiredRef.current || status === 409) {
+          // Server đã trả lời (hết hạn / đã nộp...) → kết thúc, không gọi lại
+          finishedRef.current = true
+          clearExamTakeDraft(userEmail, exam.examId, classroomId, 'exam')
+          setClosedReason(message)
+        } else {
+          setSubmitError(message)
+        }
+      }
+    } finally {
+      submittingRef.current = false
     }
   }
+  handleSubmitRef.current = handleSubmit
 
+  function retryNow() {
+    window.clearTimeout(retryTimerRef.current)
+    attemptRef.current = 0
+    void handleSubmit()
+  }
+
+  // Hết giờ → tự nộp đúng 1 lần. Không đưa isPending vào deps, không reset cờ khi lỗi.
+  // Phải đợi draftReady để không nộp bài trống trước khi bản nháp được khôi phục.
   useEffect(() => {
-    if (!exam || exam.timeLimitEnabled === false || result || secondsLeft > 0 || submitExam.isPending) {
-      return
-    }
-    if (autoSubmittedRef.current) return
+    if (!expired || !draftReady || result || closedReason || autoSubmittedRef.current) return
     autoSubmittedRef.current = true
-    void handleSubmit({ timedOut: true })
-  }, [exam, result, secondsLeft, submitExam.isPending])
+    void handleSubmitRef.current?.()
+  }, [expired, draftReady, result, closedReason])
+
+  // Có mạng lại → thử nộp ngay 1 lần (kể cả đã quá ân hạn)
+  useEffect(() => {
+    const onOnline = () => {
+      if (!expired || !draftReady || result || closedReason) return
+      window.clearTimeout(retryTimerRef.current)
+      attemptRef.current = 0
+      void handleSubmitRef.current?.()
+    }
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [expired, draftReady, result, closedReason])
 
   if (result && exam) {
     const scoreVisible = result.scoreVisible !== false && exam.showScoreToStudent !== false
@@ -235,6 +360,20 @@ export function ExamTakePage() {
             </p>
           )}
         </div>
+        <Link to={ROUTES.student.exams} className="block">
+          <Button variant="secondary" className="w-full">
+            Quay lại bài thi
+          </Button>
+        </Link>
+      </section>
+    )
+  }
+
+  // Trạng thái kết thúc: server đã từ chối (hết hạn / đã nộp) → thoát khỏi màn hình làm bài
+  if (closedReason) {
+    return (
+      <section className="mx-auto max-w-lg space-y-4 py-10">
+        <EmptyState title="Bài thi đã kết thúc" description={closedReason} />
         <Link to={ROUTES.student.exams} className="block">
           <Button variant="secondary" className="w-full">
             Quay lại bài thi
@@ -291,8 +430,11 @@ export function ExamTakePage() {
   }
 
   const timeLimited = exam.timeLimitEnabled !== false
-  const canSubmit = !submitExam.isPending && (!timeLimited || secondsLeft > 0)
+  const canSubmit = !submitExam.isPending && (!timeLimited || !expired)
   const currentQuestion = exam.questions[currentIndex]
+
+  const bannerMessage = isOffline ? (expired ? OFFLINE_EXPIRED_MESSAGE : OFFLINE_MESSAGE) : submitError
+  const showRetryButton = expired && !isOffline && !submitExam.isPending && Boolean(submitError)
 
   return (
     <section ref={shellRef} className="fixed inset-0 z-[70] flex flex-col bg-white text-slate-900">
@@ -302,7 +444,7 @@ export function ExamTakePage() {
         onDismiss={timeWarning.dismiss}
       />
 
-      {!fullscreen.isFullscreen ? (
+      {!fullscreen.isFullscreen && !expired ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 bg-slate-950 px-6 text-center text-white">
           <Maximize2 className="h-10 w-10 text-blue-300" strokeWidth={1.5} />
           <div className="max-w-md space-y-2">
@@ -351,13 +493,26 @@ export function ExamTakePage() {
             )}
           </header>
 
-          {submitError ? (
-            <p className="shrink-0 border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-600 sm:px-6">
-              {submitError}
+          {bannerMessage ? (
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-600 sm:px-6">
+              <p>{bannerMessage}</p>
+              {showRetryButton ? (
+                <Button type="button" variant="secondary" className="h-8 shrink-0 px-3 text-xs" onClick={retryNow}>
+                  Thử nộp lại
+                </Button>
+              ) : null}
+            </div>
+          ) : expired ? (
+            <p className="shrink-0 border-b border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-700 sm:px-6">
+              Đã hết giờ. Đang nộp bài của bạn, vui lòng không đóng trang.
             </p>
           ) : null}
 
-          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <div
+            ref={lockRef}
+            aria-disabled={expired}
+            className={`flex min-h-0 flex-1 flex-col lg:flex-row ${expired ? 'opacity-60' : ''}`}
+          >
             <div className="max-h-40 shrink-0 overflow-hidden border-b border-slate-200 lg:max-h-none lg:h-full lg:border-b-0">
               <ExamTakeQuestionNav
                 total={exam.questions.length}
@@ -401,13 +556,13 @@ export function ExamTakePage() {
                 onSubmitClick={() => setSubmitDialogOpen(true)}
                 canSubmit={canSubmit}
                 isSubmitting={submitExam.isPending}
-                submitLabel={timeLimited && secondsLeft === 0 ? 'Hết giờ' : 'Nộp bài'}
+                submitLabel={timeLimited && expired ? 'Hết giờ' : 'Nộp bài'}
               />
             )}
           </div>
 
           <ExamTakeSubmitDialog
-            open={submitDialogOpen}
+            open={submitDialogOpen && !expired}
             unansweredCount={unansweredCount}
             isSubmitting={submitExam.isPending}
             onClose={() => setSubmitDialogOpen(false)}

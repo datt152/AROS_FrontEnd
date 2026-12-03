@@ -33,7 +33,6 @@ type QuestionFormProps = {
 
 const DIFFICULTIES: Difficulty[] = ['EASY', 'MEDIUM', 'HARD', 'VERY_HARD', 'APPLICATION']
 const QUESTION_TYPES: QuestionType[] = ['SINGLE_CHOICE', 'MULTIPLE_CHOICE']
-
 const selectClassName = (hasError: boolean) =>
   `h-10 w-full rounded-xl border bg-slate-50/70 px-3 text-sm text-slate-900 outline-none transition focus:bg-white focus:ring-4 disabled:opacity-60 ${
     hasError
@@ -210,6 +209,7 @@ export function QuestionForm({
   }
 
   const topicLocked = Boolean(lockedTopicId)
+  const isDisabled = isSubmitting || mode === 'edit' || topicLocked || !values.subjectId || topicsLoading;
 
   return (
     <form className="space-y-4" onSubmit={(event) => void handleSubmit(event)} noValidate>
@@ -225,7 +225,7 @@ export function QuestionForm({
           <select
             id="subjectId"
             value={values.subjectId || ''}
-            disabled={isSubmitting || Boolean(lockedSubjectId)}
+            disabled={isDisabled || Boolean(lockedSubjectId)}
             onChange={(event) => {
               const next = Number(event.target.value) || 0
               updateField('subjectId', next)
@@ -250,7 +250,7 @@ export function QuestionForm({
           <select
             id="topicId"
             value={values.topicId ?? ''}
-            disabled={isSubmitting || topicLocked || !values.subjectId || topicsLoading}
+            disabled={isDisabled || topicLocked || !values.subjectId || topicsLoading}
             onChange={(event) =>
               updateField('topicId', event.target.value === '' ? null : Number(event.target.value))
             }

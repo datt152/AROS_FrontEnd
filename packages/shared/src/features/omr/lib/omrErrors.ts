@@ -115,14 +115,6 @@ function extractOmrErrorBody(error: unknown): OmrApiErrorBody | null {
 
 function formatMarkersDetail(details: Record<string, unknown> | undefined): string | null {
   if (!details) return null
-  const found = details.found
-  const expected = details.expected
-  if (typeof found === 'number' && typeof expected === 'number') {
-    return `Chỉ thấy ${found}/${expected} góc.`
-  }
-  if (typeof found === 'number') {
-    return `Chỉ thấy ${found}/4 góc.`
-  }
   return null
 }
 
@@ -181,9 +173,19 @@ export function parseOmrApiError(error: unknown, fileName?: string): ResolvedOmr
     return resolveOmrError(body, { fileName })
   }
 
-  // Không có error_code — dùng resolver lỗi chung (VI, đã sanitize)
-  const fallbackMessage = getApiErrorMessage(error, 'Đã xảy ra lỗi. Vui lòng thử lại.')
+  // Lỗi nghiệp vụ không có error_code (vd: SV không thuộc lớp): hiện nguyên message có mã SV
+  const backendMessage = typeof body?.message === 'string' ? body.message.trim() : ''
+  if (backendMessage) {
+    return {
+      code: 'OMR_BUSINESS_RULE',
+      kind: 'validation',
+      title: 'Không ghi nhận được phiếu',
+      description: backendMessage,
+      fileName,
+    }
+  }
 
+  const fallbackMessage = getApiErrorMessage(error, 'Đã xảy ra lỗi. Vui lòng thử lại.')
   return {
     code: 'OMR_UNKNOWN',
     kind: 'unknown',

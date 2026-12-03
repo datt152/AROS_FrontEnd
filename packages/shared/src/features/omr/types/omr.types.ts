@@ -178,3 +178,6 @@ export function resolveOmrSheetImageUrl(sheet: Pick<OmrSheetItem, 'warpedUrl' | 
   if (original && original.startsWith('/')) return original
   return null
 }
+export function omrBubbleTone(b: { tone?: string | null }): string {
+  return (b.tone ?? 'red').toLowerCase()
+}

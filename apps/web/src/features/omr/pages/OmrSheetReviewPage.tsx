@@ -33,6 +33,19 @@ const LEGEND_DOT_CLASS: Record<OmrAnswerLevel, string> = {
   empty: 'border-slate-400 bg-slate-300/30',
 }
 
+/**
+ * Màu overlay do BE gán (OmrGradingService.buildOverlayBubbles):
+ *   green = SV tô đúng 1 ô là đáp án đúng; red = tô sai hoặc tô trùng.
+ * Thiếu tone → coi là 'red' (cùng quy tắc với omrAnswerListLabel).
+ */
+function bubbleTone(bubble: { tone?: string | null }) {
+  return (bubble.tone ?? 'red').toLowerCase()
+}
+
+function normalizeChoice(value: string | null | undefined) {
+  return value ? value.trim().toUpperCase() : null
+}
+
 export function OmrSheetReviewPage() {
   const { sheetId: sheetIdParam } = useParams()
   const sheetId = Number(sheetIdParam)
@@ -60,8 +73,11 @@ export function OmrSheetReviewPage() {
         markedBubbles: answer.markedBubbles.map((bubble) => ({ ...bubble })),
       })),
     )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet?.submissionId])
 
+  // Chỉ nạp lại nháp khi đổi phiếu hoặc sau khi chấm lại (gradedAt đổi).
+  // Không phụ thuộc cả object `sheet` để refetch nền không xóa đáp án GV vừa sửa mà chưa lưu.
   useEffect(() => {
     if (!sheet) return
     const next: Record<number, string> = {}
@@ -69,7 +85,8 @@ export function OmrSheetReviewPage() {
       if (answer.chosen) next[answer.question] = answer.chosen
     })
     setDraftAnswers(next)
-  }, [sheet])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet?.submissionId, sheet?.gradedAt])
 
   const overlayFocusQuestion = hoveredQuestion ?? highlightedQuestion
   const imageUrl = sheet ? resolveOmrSheetImageUrl(sheet) : null
@@ -82,6 +99,24 @@ export function OmrSheetReviewPage() {
       chosen: draftAnswers[answer.question] ?? answer.chosen,
     }))
   }, [sheet, draftAnswers])
+
+  /** Đáp án quét/đã lưu từ BE, dùng để biết câu nào GV đã sửa so với server. */
+  const serverChosen = useMemo(() => {
+    const map = new Map<number, string | null>()
+    sheet?.answers.forEach((answer) => map.set(answer.question, normalizeChoice(answer.chosen)))
+    return map
+  }, [sheet])
+
+  const editedQuestions = useMemo(() => {
+    const edited = new Set<number>()
+    for (const [questionKey, choice] of Object.entries(draftAnswers)) {
+      const question = Number(questionKey)
+      if (normalizeChoice(choice) !== (serverChosen.get(question) ?? null)) {
+        edited.add(question)
+      }
+    }
+    return edited
+  }, [draftAnswers, serverChosen])
 
   function setAnswerChoice(question: number, choice: string) {
     setDraftAnswers((prev) => ({ ...prev, [question]: choice }))
@@ -282,7 +317,12 @@ export function OmrSheetReviewPage() {
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <p className="mb-3 text-sm font-medium text-slate-800">Đáp án nhận dạng</p>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <p className="text-sm font-medium text-slate-800">Đáp án nhận dạng</p>
+              {editedQuestions.size > 0 ? (
+                <p className="text-xs text-blue-700">Đã sửa {editedQuestions.size} câu, chưa lưu</p>
+              ) : null}
+            </div>
             {displayAnswers.length === 0 ? (
               <p className="text-sm text-slate-500">Chưa có đáp án.</p>
             ) : (
@@ -291,6 +331,7 @@ export function OmrSheetReviewPage() {
                   <AnswerRow
                     key={answer.question}
                     answer={answer}
+                    edited={editedQuestions.has(answer.question)}
                     highlight={
                       hoveredQuestion === answer.question || highlightedQuestion === answer.question
                     }
@@ -323,6 +364,7 @@ export function OmrSheetReviewPage() {
 
 function AnswerRow({
   answer,
+  edited,
   highlight,
   onFocusQuestion,
   onHoverQuestion,
@@ -330,6 +372,8 @@ function AnswerRow({
   onPick,
 }: {
   answer: OmrAnswerItem
+  /** GV đã đổi đáp án câu này so với dữ liệu server (chưa lưu) */
+  edited: boolean
   highlight: boolean
   onFocusQuestion: () => void
   onHoverQuestion: () => void
@@ -337,15 +381,12 @@ function AnswerRow({
   onPick: (choice: string) => void
 }) {
   const listLabel = omrAnswerListLabel(answer)
+  const overlays = answer.overlayBubbles ?? []
   const greenChoices = new Set(
-    (answer.overlayBubbles ?? [])
-      .filter((b) => (b.tone ?? '').toLowerCase() === 'green')
-      .map((b) => b.choice.toUpperCase()),
+    overlays.filter((b) => bubbleTone(b) === 'green').map((b) => b.choice.toUpperCase()),
   )
   const redChoices = new Set(
-    (answer.overlayBubbles ?? [])
-      .filter((b) => (b.tone ?? '').toLowerCase() === 'red')
-      .map((b) => b.choice.toUpperCase()),
+    overlays.filter((b) => bubbleTone(b) === 'red').map((b) => b.choice.toUpperCase()),
   )
   const letterChosen =
     answer.chosen && CHOICES.includes(answer.chosen.toUpperCase() as (typeof CHOICES)[number])
@@ -371,7 +412,9 @@ function AnswerRow({
           Câu {answer.question}
         </button>
         <div className="flex flex-wrap items-center justify-end gap-1.5">
-          {listLabel === 'Đúng' ? (
+          {edited ? (
+            <span className="text-xs font-medium text-blue-700">Đã sửa</span>
+          ) : listLabel === 'Đúng' ? (
             <span className="text-xs font-medium text-emerald-700">Đúng</span>
           ) : listLabel === 'Tô trùng' ? (
             <span
@@ -388,11 +431,14 @@ function AnswerRow({
         {CHOICES.map((choice) => {
           let selected = false
           let scannedWrong = false
-          if (listLabel === 'Tô trùng') {
-            selected = false
-            scannedWrong =
-              !!answer.correctAnswer && answer.correctAnswer.toUpperCase() === choice
-          } else if (greenChoices.has(choice) || listLabel === 'Đúng' && letterChosen === choice) {
+
+          if (edited) {
+            // Lựa chọn của GV luôn ưu tiên hơn dữ liệu quét cũ
+            selected = letterChosen === choice
+          } else if (listLabel === 'Tô trùng') {
+            // Đánh dấu các ô SV đã tô trùng (không đánh dấu đáp án đúng)
+            scannedWrong = redChoices.has(choice)
+          } else if (greenChoices.has(choice)) {
             selected = true
           } else if (redChoices.size === 1 && redChoices.has(choice)) {
             scannedWrong = true
@@ -404,6 +450,7 @@ function AnswerRow({
             <button
               key={choice}
               type="button"
+              aria-pressed={selected}
               onClick={() => {
                 onFocusQuestion()
                 onPick(choice)
